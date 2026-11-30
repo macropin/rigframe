@@ -1,0 +1,215 @@
+/**
+ * The render cases: every part and config the suite builds, named as the OpenSCAD
+ * model's RENDER_CASES are, so a case here and its OpenSCAD baseline line up.
+ *
+ * Each builds one shape: a single part, or an assembly as a compound.
+ */
+import { compound, type Shape3D } from 'brepjs';
+
+import { rigframe, type RigframeParams } from '../src/index.js';
+
+export type CasePart =
+  | 'plate'
+  | 'nut_plate'
+  | 'middle_plate'
+  | 'post'
+  | 'thin_post'
+  | 'joined_post'
+  | 'panel'
+  | 'assembled'
+  | 'exploded';
+
+export interface RenderCase {
+  readonly name: string;
+  readonly part: CasePart;
+  readonly params: Partial<RigframeParams>;
+  /** The sub-plate a plate part builds. */
+  readonly index?: number;
+}
+
+/** Wall panels on all four edges, seated in the posts. */
+const FLUSH: Partial<RigframeParams> = {
+  panelSeatsInPosts: true,
+  grooveFront: true,
+  grooveBack: true,
+  grooveLeft: true,
+  grooveRight: true,
+};
+/** A width split at the single width intermediate post. */
+const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
+const JOIN: Partial<RigframeParams> = { splitPostsJoined: true };
+const GRID: Partial<RigframeParams> = { postsAlongWidth: 2, postsAlongDepth: 1 };
+const THIN: Partial<RigframeParams> = { ...GRID, intermediatePostStyle: 'thin' };
+
+const c = (name: string, part: CasePart, params: Partial<RigframeParams> = {}, index?: number): RenderCase =>
+  index === undefined ? { name, part, params } : { name, part, params, index };
+
+export const renderCases: readonly RenderCase[] = [
+  c('plate', 'plate'),
+  c('post', 'post'),
+  c('assembled', 'assembled'),
+  c('exploded', 'exploded'),
+  // Pass-through: the bottom plate is unchanged, so only the post, the nut plate and
+  // the assembly differ.
+  c('through_post', 'post', { postFastening: 'through' }),
+  c('through_nut_plate', 'nut_plate', { postFastening: 'through' }),
+  c('through_assembled', 'assembled', { postFastening: 'through' }),
+  // Inverted: the counterbore moves to the top plate, the nut pocket to the bottom.
+  c('through_inverted_plate', 'plate', { postFastening: 'through', throughBoltInverted: true }),
+  c('through_inverted_top_plate', 'nut_plate', { postFastening: 'through', throughBoltInverted: true }),
+  // Joiner: the plates are the blind mode's, so only the post and assembly change.
+  c('joiner_post', 'post', { postFastening: 'joiner' }),
+  c('joiner_plate', 'plate', { postFastening: 'joiner' }),
+  c('joiner_assembled', 'assembled', { postFastening: 'joiner' }),
+  // Levels.
+  c('two_level_assembled', 'assembled', { levels: 2, postFastening: 'through' }),
+  c('middle_plate', 'middle_plate', { levels: 2, postFastening: 'through' }),
+  c('three_level_exploded', 'exploded', { levels: 3, postFastening: 'through' }),
+  c('two_level_paneled', 'assembled', {
+    levels: 2,
+    postFastening: 'through',
+    showPanels: true,
+    panelGrooveDepth: 3,
+    ...FLUSH,
+  }),
+  // Unequal bays: a tall main bay under a short shelf, panelled per bay. No OpenSCAD
+  // counterpart: there it is a manual recipe.
+  c('unequal_bays_assembled', 'assembled', {
+    bayHeights: [110, 40],
+    postFastening: 'through',
+    showPanels: true,
+    panelGrooveDepth: 3,
+    panelSeatsInPosts: true,
+    grooveLeft: true,
+    grooveBack: true,
+  }),
+  // Bridging: only the recess on a plate's underside is stepped.
+  c('bridged_plate', 'plate', { bridgeLayers: 2 }),
+  c('bridged_top_plate_unchanged', 'nut_plate', { postFastening: 'through', bridgeLayers: 2 }),
+  c('bridged_nut_pocket_plate', 'plate', { postFastening: 'through', throughBoltInverted: true, bridgeLayers: 2 }),
+  // Post rebates.
+  c('rebate_plate', 'plate', { postRebate: 'both' }),
+  c('rebate_top_plate', 'nut_plate', { postRebate: 'both' }),
+  c('rebate_post', 'post', { postRebate: 'both' }),
+  c('rebate_bottom_post', 'post', { postRebate: 'bottom' }),
+  c('rebate_assembled', 'assembled', { postRebate: 'both' }),
+  c('rebate_bottom_top_plate_unchanged', 'nut_plate', { postRebate: 'bottom' }),
+  c('rebate_top_bottom_plate_unchanged', 'plate', { postRebate: 'top' }),
+  c('rebate_thin_assembled', 'assembled', { ...THIN, postRebate: 'both' }),
+  c('rebate_middle_plate', 'middle_plate', { levels: 2, postFastening: 'through', postRebate: 'both' }),
+  c('rebate_paneled_assembled', 'assembled', { showPanels: true, postsAlongWidth: 1, postRebate: 'both', ...FLUSH }),
+  c('rebate_corners_plate', 'plate', { ...GRID, postRebate: 'bottom', postRebatePosts: 'corners' }),
+  c('rebate_corners_assembled', 'assembled', { ...GRID, postRebate: 'both', postRebatePosts: 'corners' }),
+  // Intermediate posts and styles.
+  c('intermediate_plate', 'plate', GRID),
+  c('intermediate_assembled', 'assembled', GRID),
+  c('thin_post', 'thin_post'),
+  c('corner_outset_post', 'post', { cornerPostOutset: 2 }),
+  c('corner_outset_plate', 'plate', { cornerPostOutset: 2 }),
+  c('corner_outset_assembled', 'assembled', { cornerPostOutset: 2 }),
+  c('thin_assembled', 'assembled', THIN),
+  c('thin_corner_post', 'post', { cornerPostStyle: 'thin' }),
+  c('thin_rounded_corners_assembled', 'assembled', { ...THIN, cornerPostStyle: 'rounded' }),
+  c('thin_flush_assembled', 'assembled', { ...THIN, intermediatePostsFlush: true, postThin: 14 }),
+  // Wall panels.
+  c('flush_enclosed_plate', 'plate', FLUSH),
+  c('flush_enclosed_assembled', 'assembled', { showPanels: true, ...FLUSH }),
+  c('flush_intermediate_assembled', 'assembled', {
+    showPanels: true,
+    postsAlongWidth: 1,
+    postsAlongDepth: 1,
+    ...FLUSH,
+  }),
+  c('flush_enclosed_exploded', 'exploded', { showPanels: true, ...FLUSH }),
+  c('panel', 'panel', { panelSeatsInPosts: true, grooveFront: true }),
+  c('flush_thick_plate', 'plate', { panelFlush: true, ...FLUSH }),
+  c('flush_thick_assembled', 'assembled', { showPanels: true, panelFlush: true, ...FLUSH }),
+  // Plate splits.
+  c('split_assembled', 'assembled', SPLIT),
+  c('split_plate_a', 'plate', SPLIT, 0),
+  c('split_plate_b', 'plate', SPLIT, 1),
+  c('split_depth_assembled', 'assembled', { postsAlongDepth: 1, splitDepths: [1] }),
+  c('grid_assembled', 'assembled', { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }),
+  c('split_thin_assembled', 'assembled', { intermediatePostStyle: 'thin', footFlare: 0, ...SPLIT }),
+  c('split_thin_flush_assembled', 'assembled', {
+    intermediatePostStyle: 'thin',
+    intermediatePostsFlush: true,
+    postThin: 14,
+    footFlare: 0,
+    ...SPLIT,
+  }),
+  c('split_through_assembled', 'assembled', { postFastening: 'through', ...SPLIT }),
+  c('split_joiner_assembled', 'assembled', { postFastening: 'joiner', ...SPLIT }),
+  c('split_two_level_assembled', 'assembled', { levels: 2, postFastening: 'through', ...SPLIT }),
+  c('split_paneled_assembled', 'assembled', {
+    showPanels: true,
+    panelSeatsInPosts: true,
+    grooveFront: true,
+    grooveBack: true,
+    ...SPLIT,
+  }),
+  // Joined split pairs.
+  c('joined_post', 'joined_post', { ...SPLIT, ...JOIN }),
+  c('joined_thin_post', 'joined_post', { intermediatePostStyle: 'thin', ...SPLIT, ...JOIN }),
+  c('split_joined_assembled', 'assembled', { ...SPLIT, ...JOIN }),
+  c('split_thin_joined_assembled', 'assembled', { intermediatePostStyle: 'thin', ...SPLIT, ...JOIN }),
+  c('split_thin_flush_joined_assembled', 'assembled', {
+    intermediatePostStyle: 'thin',
+    intermediatePostsFlush: true,
+    postThin: 14,
+    footFlare: 0,
+    ...SPLIT,
+    ...JOIN,
+  }),
+  c('joined_no_split_assembled', 'assembled', JOIN),
+  // Per-face plate edge chamfer.
+  c('chamfer_top_off_plate', 'plate', { plateChamferTop: false }),
+  c('chamfer_bottom_off_plate', 'plate', { plateChamferBottom: false }),
+  c('chamfer_off_assembled', 'assembled', { plateChamferTop: false, plateChamferBottom: false }),
+  // Bolt sizes other than M5: every fastener dimension is looked up for the size.
+  c('m3_plate', 'plate', { boltDiameter: 3 }),
+  c('m6_plate', 'plate', { boltDiameter: 6 }),
+  c('m6_post', 'post', { boltDiameter: 6 }),
+  c('m6_assembled', 'assembled', { boltDiameter: 6 }),
+  c('m8_plate', 'plate', { boltDiameter: 8, plateThickness: 12 }),
+  c('m6_through_nut_plate', 'nut_plate', { boltDiameter: 6, postFastening: 'through' }),
+  c('m3_joiner_post', 'post', { boltDiameter: 3, postFastening: 'joiner' }),
+  // Every dimension given, so no table lookup runs: the M5 figures, so this is the stock plate.
+  c('manual_fastener_plate', 'plate', {
+    postHoleDiameter: 4.2,
+    counterboreDiameter: 9.5,
+    counterboreDepth: 5,
+    nutAcrossFlats: 8,
+    nutPocketDepth: 4.7,
+    joinerAcrossFlats: 8,
+  }),
+];
+
+/** Builds a case's shape. */
+export function buildCase(rc: RenderCase): Shape3D {
+  const frame = rigframe(rc.params);
+  switch (rc.part) {
+    case 'plate':
+      return frame.plate('bottom', rc.index ?? 0);
+    case 'nut_plate':
+      return frame.plate('top', rc.index ?? 0);
+    case 'middle_plate':
+      return frame.plate('middle', rc.index ?? 0);
+    case 'post':
+      return frame.post();
+    case 'thin_post':
+      return frame.thinPost();
+    case 'joined_post':
+      return frame.joinedPost();
+    case 'panel': {
+      // In place, as the OpenSCAD model's part="panel" draws them.
+      const [first, ...rest] = frame.placePanels(0);
+      if (!first) throw new Error('the config has no panel');
+      return rest.length === 0 ? first.shape : compound([first, ...rest].map((p) => p.shape));
+    }
+    case 'assembled':
+      return frame.assemblyShape(0);
+    case 'exploded':
+      return frame.assemblyShape(frame.params.explodeGap);
+  }
+}

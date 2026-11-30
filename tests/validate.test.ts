@@ -1,0 +1,299 @@
+/**
+ * The assert layer: every check in validate() passes for valid input and fails,
+ * with its own message, for invalid input — the OpenSCAD model's ASSERT_CASES,
+ * the parameters named in camelCase. No geometry is built: `rigframe()` validates
+ * before it builds anything.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { DesignError, rigframe, type RigframeParams } from '../src/index.js';
+
+type Case = readonly [name: string, params: Partial<RigframeParams> | Record<string, unknown>, message?: string];
+
+const THIN1 = { postsAlongWidth: 1, intermediatePostStyle: 'thin' } as const;
+const SPLIT = { postsAlongWidth: 1, splitWidths: [1] } as const;
+const MIDDLE = { levels: 2, postFastening: 'through', boltCounterbore: false, nutPocket: false } as const;
+
+/** [name, params, the message expected; none = it passes]. */
+const cases: readonly Case[] = [
+  ['defaults_ok', {}],
+  ['small_valid_box_ok', { boxWidth: 120, boxDepth: 120, boxHeight: 90 }],
+  ['corner_radius_too_big', { plateCornerRadius: 200 }, 'plateCornerRadius is too large'],
+  ['box_too_short', { boxHeight: 10, plateThickness: 8 }, 'boxHeight must be greater'],
+  ['width_too_small', { boxWidth: 40 }, 'boxWidth too small'],
+  ['depth_too_small', { boxDepth: 40 }, 'boxDepth too small'],
+  ['post_smaller_than_hole', { postSize: 3 }, 'postSize must exceed'],
+  // Rounded corner post: posts sit flush, so its radius is the plate corner radius.
+  ['rounded_needs_radius', { plateCornerRadius: 0 }, 'the rounded corner post needs a positive radius'],
+  [
+    'rounded_radius_too_big',
+    { postSize: 8, cornerInnerChamfer: 4, plateCornerRadius: 16 },
+    'rounded corner radius exceeds the post size',
+  ],
+  ['corner_chamfer_negative', { cornerInnerChamfer: -1 }, 'cornerInnerChamfer must be non-negative'],
+  ['corner_chamfer_too_big', { cornerInnerChamfer: 25 }, 'cornerInnerChamfer must be less than the post size'],
+  // The facet must clear the counterbore seat: with postSize 20 the bound is
+  // 20 - √2 * 9.5 / 2 ≈ 13.28, so 12 clears and 16 cuts the seat.
+  ['corner_chamfer_clears_bore', { cornerInnerChamfer: 12 }],
+  ['corner_chamfer_hits_bore', { cornerInnerChamfer: 16 }, 'would cut into the bolt bore'],
+  // Flush thin intermediates: the column is postThin/2 from the edge.
+  ['flush_thin_ok', { ...THIN1, intermediatePostsFlush: true, postThin: 14 }],
+  ['flush_thin_post_too_small', { ...THIN1, intermediatePostsFlush: true, postThin: 8 }, 'breach the plate edge'],
+  ['flush_inert_on_block_ok', { postsAlongWidth: 1, intermediatePostsFlush: true }],
+  // Outboard corner columns.
+  ['corner_outset_ok', { cornerPostOutset: 3 }],
+  ['corner_outset_negative', { cornerPostOutset: -1 }, 'cornerPostOutset must be non-negative'],
+  ['corner_outset_thin_corners', { cornerPostStyle: 'thin', cornerPostOutset: 2 }, 'requires rounded corner posts'],
+  // 4 leaves the column 6 from the edge: the counterbore reaches past the R12 arc.
+  ['corner_outset_breaks_corner', { cornerPostOutset: 4 }, 'break out through the rounded plate corner'],
+  // 6 leaves it 4 from the edge, inside the counterbore's own radius.
+  ['corner_outset_off_the_post', { cornerPostOutset: 6 }, "breach the post's outer faces"],
+  // Dimensional checks.
+  ['base_tolerance_ok', { baseTolerance: 0.3 }],
+  ['base_tolerance_negative', { baseTolerance: -0.1 }, 'baseTolerance must be non-negative'],
+  ['plate_thickness_zero', { plateThickness: 0 }, 'plateThickness must be positive'],
+  ['plate_chamfer_too_big', { plateEdgeChamfer: 10 }, 'plateEdgeChamfer must be between'],
+  ['engagement_too_deep', { boltEngagement: 80 }, 'boltEngagement is too deep'],
+  ['counterbore_too_deep', { counterboreDepth: 10 }, 'counterboreDepth must be less than plateThickness'],
+  ['counterbore_too_small', { counterboreDiameter: 3 }, 'counterboreDiameter must exceed'],
+  ['m3_ok', { boltDiameter: 3 }],
+  ['m6_ok', { boltDiameter: 6 }],
+  ['m8_counterbore_needs_a_thicker_plate', { boltDiameter: 8 }, 'counterboreDepth must be less than plateThickness'],
+  ['m8_thicker_plate_ok', { boltDiameter: 8, plateThickness: 12 }],
+  ['untabulated_bolt_size', { boltDiameter: 9 }, 'boltDiameter 9 is not in the ISO tables'],
+  [
+    'untabulated_bolt_size_given_every_dimension_ok',
+    {
+      boltDiameter: 9,
+      postHoleDiameter: 7.8,
+      counterboreDiameter: 15,
+      counterboreDepth: 6,
+      nutAcrossFlats: 14,
+      nutPocketDepth: 7,
+      joinerAcrossFlats: 14,
+      postSize: 26,
+      plateCornerRadius: 12,
+      plateThickness: 10,
+      cornerInnerChamfer: 6,
+    },
+  ],
+  // Gradual bridging.
+  ['bridge_ok', { bridgeLayers: 2 }],
+  ['bridge_layers_negative', { bridgeLayers: -1 }, 'bridgeLayers must be a non-negative whole number'],
+  ['bridge_layers_fractional', { bridgeLayers: 1.5 }, 'bridgeLayers must be a non-negative whole number'],
+  ['bridge_height_zero', { bridgeLayers: 2, bridgeLayerHeight: 0 }, 'bridgeLayerHeight must be positive'],
+  // 2 x 3 = 6 mm of steps doesn't fit the 5 mm counterbore.
+  ['bridge_deeper_than_cbore', { bridgeLayers: 2, bridgeLayerHeight: 3 }, 'deeper than the counterbore'],
+  // Inverted: 2 x 2.5 = 5 mm doesn't fit the 4.7 mm nut pocket now on the underside.
+  [
+    'bridge_deeper_than_nut_pocket',
+    { postFastening: 'through', throughBoltInverted: true, bridgeLayers: 2, bridgeLayerHeight: 2.5 },
+    'deeper than the nut pocket',
+  ],
+  // With no recess facing down there is nothing to bridge.
+  ['bridge_inert_without_recess_ok', { boltCounterbore: false, bridgeLayers: 2, bridgeLayerHeight: 3 }],
+  // Post rebates.
+  ['rebate_ok', { postRebate: 'both' }],
+  ['rebate_invalid', { postRebate: 'middle' }, 'postRebate must be'],
+  ['rebate_depth_zero', { postRebate: 'both', postRebateDepth: 0 }, 'postRebateDepth must be positive'],
+  [
+    'rebate_clearance_negative',
+    { postRebate: 'both', postRebateClearance: -0.1 },
+    'postRebateClearance must be non-negative',
+  ],
+  [
+    'rebate_deeper_than_plate',
+    { postRebate: 'both', postRebateDepth: 9 },
+    'postRebateDepth must be less than plateThickness',
+  ],
+  // 4 + 5 mm of recess in an 8 mm plate.
+  ['rebate_meets_counterbore', { postRebate: 'both', postRebateDepth: 4 }, 'rebate and the head counterbore'],
+  [
+    'rebate_meets_nut_pocket',
+    { postRebate: 'both', postFastening: 'through', boltCounterbore: false, postRebateDepth: 4.5 },
+    'rebate and the nut pocket',
+  ],
+  // A middle plate is rebated on both faces: 2 x 4.2 mm in an 8 mm plate.
+  [
+    'rebate_meets_itself_in_a_middle_plate',
+    { ...MIDDLE, postRebate: 'both', postRebateDepth: 4.2 },
+    'both faces of a middle plate',
+  ],
+  ['rebate_posts_invalid', { postRebate: 'both', postRebatePosts: 'edges' }, 'postRebatePosts must be'],
+  ['rebate_corners_ok', { postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 }],
+  ['rebate_one_end_in_a_middle_plate_ok', { ...MIDDLE, postRebate: 'top', postRebateDepth: 4.2 }],
+  // Pass-through fasteners.
+  ['through_ok', { postFastening: 'through' }],
+  ['through_ignores_engagement', { postFastening: 'through', boltEngagement: 80 }],
+  ['fastening_invalid', { postFastening: 'welded' }, 'postFastening must be'],
+  [
+    'rod_clearance_negative',
+    { postFastening: 'through', tieRodClearance: -0.1 },
+    'tieRodClearance must be non-negative',
+  ],
+  ['rod_bore_too_big', { postFastening: 'through', tieRodClearance: 12 }, 'tie-rod through hole is too large'],
+  [
+    'nut_pocket_too_deep',
+    { postFastening: 'through', nutPocketDepth: 10 },
+    'nutPocketDepth must be less than plateThickness',
+  ],
+  ['nut_too_small', { postFastening: 'through', nutAcrossFlats: 4 }, 'the nut pocket must exceed'],
+  ['nut_only_matches_the_bolt', { postFastening: 'through', nutAcrossFlats: 5 }, 'the nut pocket must exceed'],
+  ['nut_just_clears_the_bolt_ok', { postFastening: 'through', nutAcrossFlats: 5.2 }],
+  ['through_inverted_ok', { postFastening: 'through', throughBoltInverted: true }],
+  ['inverted_inert_on_blind_ok', { throughBoltInverted: true }],
+  // Joiner fasteners.
+  ['joiner_ok', { postFastening: 'joiner' }],
+  ['joiner_ignores_engagement', { postFastening: 'joiner', boltEngagement: 80 }],
+  [
+    'joiner_clearance_negative',
+    { postFastening: 'joiner', joinerClearance: -0.1 },
+    'joinerClearance must be non-negative',
+  ],
+  ['joiner_af_too_small', { postFastening: 'joiner', joinerAcrossFlats: 4 }, 'joinerAcrossFlats must exceed'],
+  ['joiner_hex_too_big', { postFastening: 'joiner', joinerAcrossFlats: 20 }, 'joiner hex cut is too large'],
+  // Rounded corners pin these to the blade's hex fit (auto corners would go thin too).
+  ['joiner_thin_ok', { postFastening: 'joiner', ...THIN1, cornerPostStyle: 'rounded', postThin: 12 }],
+  [
+    'joiner_thin_too_narrow',
+    { postFastening: 'joiner', ...THIN1, cornerPostStyle: 'rounded' },
+    'postThin too small for the joiner hex cut',
+  ],
+  ['joiner_single_level_only', { levels: 2, postFastening: 'joiner' }, 'multiple levels require'],
+  // Multiple levels.
+  ['levels_ok', { levels: 2, postFastening: 'through' }],
+  ['levels_zero', { levels: 0 }, 'levels must be at least 1'],
+  ['levels_fractional', { levels: 1.5, postFastening: 'through' }, 'levels must be a whole number'],
+  ['levels_need_through', { levels: 2 }, 'multiple levels require'],
+  ['levels_too_tall', { levels: 25, postFastening: 'through' }, 'boxHeight is too small for this many levels'],
+  // Unequal bays set levels and boxHeight; given as well, they must agree.
+  ['bays_ok', { bayHeights: [110, 40], postFastening: 'through' }],
+  ['bays_agree_ok', { bayHeights: [110, 40], levels: 2, boxHeight: 174, postFastening: 'through' }],
+  ['bays_levels_mismatch', { bayHeights: [110, 40], levels: 3, postFastening: 'through' }, 'levels (3) must match bayHeights'],
+  [
+    'bays_box_height_mismatch',
+    { bayHeights: [110, 40], boxHeight: 170, postFastening: 'through' },
+    'boxHeight (170) must match bayHeights',
+  ],
+  ['bay_not_positive', { bayHeights: [110, 0], postFastening: 'through' }, 'every bayHeights entry must be positive'],
+  ['bays_need_through', { bayHeights: [110, 40] }, 'multiple levels require'],
+  // The shortest bay bounds a blind bolt's engagement.
+  ['one_short_bay_ok', { bayHeights: [40] }],
+  ['one_bay_too_short_for_engagement', { bayHeights: [30] }, 'boltEngagement is too deep'],
+  [
+    'middle_groove_clash',
+    {
+      levels: 2,
+      postFastening: 'through',
+      nutPocket: false,
+      panelSeatsInPosts: true,
+      grooveFront: true,
+      panelGrooveDepth: 5,
+    },
+    'panel grooves on both faces',
+  ],
+  // Intermediate posts.
+  ['intermediate_ok', { postsAlongWidth: 2, postsAlongDepth: 1 }],
+  ['posts_width_negative', { postsAlongWidth: -1 }, 'postsAlongWidth must be a non-negative'],
+  ['posts_width_fractional', { postsAlongWidth: 1.5 }, 'postsAlongWidth must be a non-negative whole number'],
+  ['posts_width_overlap', { postsAlongWidth: 20 }, 'postsAlongWidth too high'],
+  ['posts_depth_overlap', { postsAlongDepth: 20 }, 'postsAlongDepth too high'],
+  // Thin intermediate style.
+  ['thin_ok', { postsAlongWidth: 2, intermediatePostStyle: 'thin' }],
+  ['thin_style_invalid', { postsAlongWidth: 1, intermediatePostStyle: 'wedge' }, 'intermediatePostStyle must be'],
+  ['post_thin_too_big', { ...THIN1, postThin: 30 }, 'postThin must be between 0 and postSize'],
+  ['foot_too_tall', { ...THIN1, footHeight: 200 }, 'footHeight must be between 0 and half'],
+  [
+    'thin_feet_collide',
+    { postsAlongWidth: 6, intermediatePostStyle: 'thin' },
+    'thin-post feet would collide along the width edges',
+  ],
+  // Thin corner posts.
+  ['thin_corner_ok', { cornerPostStyle: 'thin' }],
+  ['thin_corner_through_ok', { cornerPostStyle: 'thin', postFastening: 'through' }],
+  ['corner_style_invalid', { cornerPostStyle: 'bevel' }, 'cornerPostStyle must be'],
+  ['thin_corner_post_thin_too_small', { cornerPostStyle: 'thin', postThin: 4 }, 'postThin too small for the corner bore'],
+  ['thin_corner_post_thin_too_big', { cornerPostStyle: 'thin', postThin: 25 }, 'postThin must be between 0 and postSize'],
+  ['corner_thin_chamfer_too_big', { cornerPostStyle: 'thin', cornerThinChamfer: 5 }, 'cornerThinChamfer must be'],
+  [
+    'thin_corner_joiner_too_thin',
+    { cornerPostStyle: 'thin', postFastening: 'joiner' },
+    'postThin too small for the corner bore',
+  ],
+  ['thin_corner_joiner_ok', { cornerPostStyle: 'thin', postFastening: 'joiner', postThin: 14 }],
+  // Wall panels.
+  ['flush_ok', { panelSeatsInPosts: true, grooveFront: true, showPanels: true }],
+  ['grooves_need_seats', { grooveFront: true }, 'wall panels require panelSeatsInPosts'],
+  [
+    'groove_too_deep',
+    { panelSeatsInPosts: true, grooveFront: true, panelGrooveDepth: 10 },
+    'panelGrooveDepth must be between 0 and the plate thickness',
+  ],
+  ['groove_width_zero', { panelSeatsInPosts: true, panelGrooveWidth: 0 }, 'panelGrooveWidth must be positive'],
+  [
+    'flush_thin_invalid',
+    { panelSeatsInPosts: true, ...THIN1 },
+    'does not support thin intermediate posts',
+  ],
+  ['flush_thin_style_no_posts_ok', { panelSeatsInPosts: true, intermediatePostStyle: 'thin', grooveFront: true }],
+  [
+    'flush_thin_corners_invalid',
+    { panelSeatsInPosts: true, cornerPostStyle: 'thin', grooveFront: true },
+    'does not support thin corner posts',
+  ],
+  ['flush_cover_too_big', { panelSeatsInPosts: true, panelCover: 10 }, 'panelCover + panelGrooveWidth must fit'],
+  [
+    'panel_clearance_negative',
+    { panelSeatsInPosts: true, panelGrooveClearance: -0.1 },
+    'panelGrooveClearance must be non-negative',
+  ],
+  [
+    'panel_no_thickness',
+    { panelSeatsInPosts: true, panelGrooveClearance: 2 },
+    'panelGrooveWidth must exceed twice the clearance',
+  ],
+  ['flush_thick_ok', { panelSeatsInPosts: true, panelFlush: true, grooveFront: true, showPanels: true }],
+  ['flush_without_seats', { panelFlush: true }, 'panelFlush requires panelSeatsInPosts'],
+  // Plate splits.
+  ['split_ok', SPLIT],
+  ['split_depth_ok', { postsAlongDepth: 1, splitDepths: [1] }],
+  ['split_index_out_of_range', { postsAlongWidth: 1, splitWidths: [2] }, 'splitWidths indices must be between'],
+  ['split_no_intermediate', { splitWidths: [1] }, 'splitWidths indices must be between'],
+  ['split_depth_out_of_range', { postsAlongDepth: 1, splitDepths: [2] }, 'splitDepths indices must be between'],
+  ['split_overlap', { postsAlongWidth: 5, splitWidths: [1, 2, 3, 4, 5] }, 'split posts would overlap'],
+  // Each doubled post carries one centred column, so the default post fits every mode.
+  ['split_through_ok', { ...SPLIT, postFastening: 'through' }],
+  ['split_through_levels_ok', { ...SPLIT, levels: 2, postFastening: 'through' }],
+  ['split_joiner_ok', { ...SPLIT, postFastening: 'joiner' }],
+  // A split thin intermediate needs footless blades.
+  ['split_thin_ok', { ...SPLIT, intermediatePostStyle: 'thin', footFlare: 0 }],
+  [
+    'split_thin_flush_ok',
+    { ...SPLIT, intermediatePostStyle: 'thin', intermediatePostsFlush: true, postThin: 14, footFlare: 0 },
+  ],
+  ['split_thin_feet_collide', { ...SPLIT, intermediatePostStyle: 'thin' }, 'flared feet would collide'],
+  // Joining the pair leaves no twin for a foot to collide with.
+  ['split_thin_joined_feet_ok', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: true }],
+  ['split_joined_ok', { ...SPLIT, splitPostsJoined: true }],
+  [
+    'split_joined_grid_ok',
+    { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1], splitPostsJoined: true },
+  ],
+  ['joined_no_split_ok', { splitPostsJoined: true }],
+];
+
+for (const [name, params, message] of cases) {
+  test(name, () => {
+    const build = () => rigframe(params as Partial<RigframeParams>);
+    if (message === undefined) {
+      assert.doesNotThrow(build);
+    } else {
+      assert.throws(build, (error: unknown) => {
+        assert.ok(error instanceof DesignError, `a DesignError, not ${String(error)}`);
+        assert.ok(error.message.includes(message), `"${error.message}" names "${message}"`);
+        return true;
+      });
+    }
+  });
+}

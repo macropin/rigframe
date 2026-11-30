@@ -1,0 +1,518 @@
+/**
+ * The fit layer: mating features mate. Each case builds the real production
+ * geometry and checks an intersection or difference against what it should be —
+ * empty, or an exact volume worked out from the parameters. The OpenSCAD model's
+ * FIT_CASES, with exact areas where it had to use faceted ones.
+ */
+import './kernel.js';
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { cut, cylinder, drawCircle, drawRectangle, getBounds, mirror, translate, unwrap, type Shape3D } from 'brepjs';
+
+import {
+  boxBetween,
+  chamferedSlab,
+  cornerPostProfile,
+  fuseSolids,
+  hexagonOutline,
+  plate,
+  platePocket,
+  postPocket,
+  prism,
+  rigframe,
+  roundHole,
+  supportStep,
+  thinCornerProfile,
+  type BoreSpec,
+  type RigframeParams,
+} from '../src/index.js';
+import { outside, shared, size, vol } from './metrics.js';
+
+const EMPTY = 1e-6;
+const near = (a: number, b: number, tol = 1e-6) =>
+  assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
+const nearAll = (a: readonly number[], b: readonly number[], tol = 1e-6) => a.forEach((v, i) => near(v, b[i]!, tol));
+const empty = (v: number, what: string) => assert.ok(v < EMPTY, `${what}: ${v} mm³, expected none`);
+
+const circle = (d: number) => (Math.PI * d * d) / 4;
+const hexArea = (af: number) => (Math.sqrt(3) / 2) * af * af;
+/** A cut's overshoot past the face it breaks out of. */
+const EPS = 0.01;
+
+/** The stock plate's footprint in plan: 240 x 165 with R12 corners. */
+const plateOutline = () => drawRectangle(240, 165, 12).translate(120, 82.5);
+
+const rod = (x: number, y: number, d: number, z0: number, h: number): Shape3D => cylinder(d / 2, h, { at: [x, y, z0] });
+
+/** `base` less each tool in turn. */
+function cutWith(base: Shape3D, tools: readonly Shape3D[]): Shape3D {
+  let shape = base;
+  for (const tool of tools) shape = unwrap(cut(shape, tool, { unsafe: true }));
+  return shape;
+}
+
+const mirrorZ = (shape: Shape3D) => mirror(shape, { normal: [0, 0, 1], at: [0, 0, 0] });
+
+// ---------------------------------------------------------------------------
+// Wall panels
+// ---------------------------------------------------------------------------
+
+describe('wall panels', () => {
+  // The panel.scad fixture: a front wall panel between the corner posts.
+  const panelParams: Partial<RigframeParams> = {
+    postSize: 22,
+    panelSeatsInPosts: true,
+    grooveFront: true,
+    panelGrooveWidth: 3,
+    panelGrooveDepth: 4,
+    panelGrooveClearance: 0.2,
+    panelCover: 2,
+    showPanels: true,
+  };
+  const clr = 0.2;
+  // Corner posts at x = 11 and 229: the tongue runs 229 - 11 + 4 - (11 + 11 - 4) = 204.
+  const run = 204 - 2 * clr;
+  const thick = 3 - 2 * clr;
+  const height = 170 - 2 * 8 + 2 * 4 - 2 * clr;
+
+  test('a panel is sized from its groove and the clearance', () => {
+    const frame = rigframe(panelParams);
+    const [bay] = frame.bayPanels();
+    const panel = frame.panelPart(bay!);
+    nearAll(size(panel), [run, thick, height]);
+    near(vol(panel), run * thick * height);
+  });
+
+  test('a panel seats with clearance and does not bottom out', () => {
+    const frame = rigframe(panelParams);
+    const [panel] = frame.placePanels(0);
+    for (const part of [...frame.placePlates(0), ...frame.placePosts(frame.tierZ(0))]) {
+      empty(shared(panel!.shape, part.shape), `panel ∩ ${part.name}`);
+    }
+    // It reaches into each plate's groove the groove depth less the clearance.
+    const b = getBounds(panel!.shape);
+    near(b.zMin, 8 - 4 + clr);
+    near(b.zMax, 170 - 8 + 4 - clr);
+  });
+
+  test('a flush panel: its body sized from the cover and groove, between the plates, outer face flush', () => {
+    const frame = rigframe({ ...panelParams, panelFlush: true });
+    const [bay] = frame.bayPanels();
+    const body = bay!.body!;
+    // Post inner face to inner face, 22 to 218, less the clearance at each end.
+    nearAll(body.size, [196 - 2 * clr, 2 + 3 - clr, 170 - 2 * 8 - 2 * clr]);
+    const [panel] = frame.placePanels(0);
+    for (const part of [...frame.placePlates(0), ...frame.placePosts(frame.tierZ(0))]) {
+      empty(shared(panel!.shape, part.shape), `flush panel ∩ ${part.name}`);
+    }
+    near(getBounds(panel!.shape).yMin, 0);
+  });
+
+  test('unequal bays: the panels of each bay seat in that bay', () => {
+    const frame = rigframe({ ...panelParams, postFastening: 'through', bayHeights: [110, 40], panelGrooveDepth: 3 });
+    const panels = frame.placePanels(0);
+    assert.equal(panels.length, 2, 'one front panel per bay');
+    const others = [...frame.placePlates(0), ...frame.placePosts(frame.tierZ(0), 110, 0), ...frame.placePosts(frame.tierZ(1), 40, 1)];
+    for (const panel of panels) {
+      for (const part of others) empty(shared(panel.shape, part.shape), `${panel.name} ∩ ${part.name}`);
+    }
+    const [low, high] = panels.map((panel) => getBounds(panel.shape));
+    near(low!.zMax - low!.zMin, 110 + 2 * 3 - 2 * clr);
+    near(high!.zMax - high!.zMin, 40 + 2 * 3 - 2 * clr);
+    near(high!.zMin, 8 + 110 + 8 - 3 + clr);
+  });
+
+  test('wall grooves are cut through every post they meet', () => {
+    const frame = rigframe({ ...panelParams, postsAlongWidth: 1 });
+    const placements = frame.placements;
+    const panels = frame.placePanels(0);
+    assert.equal(panels.length, 2, 'the intermediate divides the front wall');
+    // The intermediate post loses a groove each side of the front face.
+    const mid = placements.findIndex((p) => p.kind === 'edge' && p.y < 82.5);
+    const grooved = frame.placedPost(placements[mid]!);
+    const s = 22;
+    const pilot = circle(frame.params.postHoleDiameter) * 2 * frame.params.boltEngagement;
+    near(vol(grooved), s * s * frame.dims.postHeight - pilot - 2 * 4 * 3 * frame.dims.postHeight);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Corner posts
+// ---------------------------------------------------------------------------
+
+describe('corner posts', () => {
+  const s = 22;
+  const c = 8;
+  const r = 12;
+  const h = 154;
+
+  test('the rounded profile: the square less the round and the chamfer', () => {
+    const post = prism(cornerPostProfile(s, c, r).drawing(), 0, h);
+    nearAll(size(post), [s, s, h]);
+    near(vol(post), (s * s - r * r * (1 - Math.PI / 4) - (c * c) / 2) * h);
+  });
+
+  test('every corner post follows its plate corner', () => {
+    const frame = rigframe({ postSize: s, cornerInnerChamfer: c });
+    const footprint = prism(plateOutline(), 0, 170);
+    for (const post of frame.placePosts(frame.tierZ(0))) {
+      empty(outside(post.shape, footprint), `${post.name} outside the plate footprint`);
+    }
+  });
+
+  for (const outset of [0, 3]) {
+    test(`the corner column: a rod clears the post, outset ${outset}`, () => {
+      const frame = rigframe({ postSize: s, cornerInnerChamfer: c, postFastening: 'through', cornerPostOutset: outset });
+      const [x, y] = frame.fastenerCenters[0]!;
+      const post = frame.placedPost(frame.placements[0]!);
+      empty(shared(post, rod(x, y, 5, -1, h + 2)), 'post ∩ rod');
+    });
+  }
+
+  test('an outset corner column keeps its counterbore inside the rounded plate corner', () => {
+    const frame = rigframe({ postSize: s, cornerInnerChamfer: c, cornerPostOutset: 3 });
+    const [x, y] = frame.fastenerCenters[0]!;
+    const cbore = translate(roundHole(frame.params.counterboreDiameter, 0, 8), [x, y, 0]);
+    empty(outside(cbore, prism(plateOutline(), 0, 8)), 'counterbore outside the plate');
+  });
+
+  test('the thin L profile: inset legs less their overlap and the net chamfers', () => {
+    const t = 8;
+    const ch = 1.5;
+    const off = (s - t) / 2;
+    const post = prism(thinCornerProfile(s, t, ch).drawing(), 0, h);
+    nearAll(size(post), [s - off, s - off, h]);
+    near(vol(post), (2 * (s - off) * t - t * t - 2 * ch * ch) * h);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Through and joiner fasteners
+// ---------------------------------------------------------------------------
+
+describe('pass-through and joiner fasteners', () => {
+  // The through.scad fixture.
+  const h = 154;
+  const s = 22;
+  const centre = (shape: Shape3D) => translate(shape, [s / 2, s / 2, 0]);
+  const block = boxBetween(0, 0, 0, s, s, h);
+  const throughBore: BoreSpec = { diameter: 5 + 2 * 0.4, depth: 16, through: true, hex: false };
+  const joinerBore: BoreSpec = { diameter: 8 + 2 * 0.2, depth: 16, through: true, hex: true };
+  const cutPost = (bore: BoreSpec) => {
+    const tools = postPocket(h, bore).map(centre);
+    return { post: cutWith(block, tools), void: fuseSolids(tools) };
+  };
+  const joiner = (af: number) => centre(prism(hexagonOutline(af).drawing(), 0, h));
+
+  test('a rod passes through, clearing all post material', () => {
+    const { post, void: hole } = cutPost(throughBore);
+    const theRod = centre(roundHole(5, 0, h));
+    empty(shared(post, theRod), 'post ∩ rod');
+    empty(outside(theRod, hole), 'rod outside the through hole');
+  });
+
+  for (const [label, af] of [
+    ['M5', 8],
+    ['M6', 10],
+  ] as const) {
+    test(`the joiner hex cut admits the joiner, and a cap bolt reaches it, ${label}`, () => {
+      const bolt = label === 'M5' ? 5 : 6;
+      const { post, void: hex } = cutPost({ ...joinerBore, diameter: af + 2 * 0.2 });
+      empty(shared(post, joiner(af)), 'post ∩ joiner');
+      empty(outside(joiner(af), hex), 'joiner outside the hex cut');
+      empty(shared(post, centre(roundHole(bolt, 0, h))), 'post ∩ cap bolt');
+    });
+  }
+
+  const pocketCases = [
+    { label: 'M5', bolt: 5, nutAf: 8, nutT: 4.7, cboreD: 9.5, cboreDepth: 5, headD: 8.5, headH: 5 },
+    { label: 'M6', bolt: 6, nutAf: 10, nutT: 5.2, cboreD: 11, cboreDepth: 6, headD: 10, headH: 6 },
+  ];
+  const t = 8;
+  for (const k of pocketCases) {
+    const holeD = k.bolt + 0.3;
+    test(`the nut pocket is the nut plus the bolt clearance across the flats, and admits it, ${k.label}`, () => {
+      const af = k.nutAf + 0.3;
+      const pocket = fuseSolids(
+        platePocket({ thickness: t, holeD, recess: { kind: 'nut', acrossFlats: af, depth: k.nutT }, face: 'top' }),
+      );
+      nearAll(size(pocket), [(2 * af) / Math.sqrt(3), af, t + 2 * EPS]);
+      near(vol(pocket), hexArea(af) * (k.nutT + EPS) + circle(holeD) * (t + EPS - k.nutT));
+      const nut = translate(prism(hexagonOutline(k.nutAf).drawing(), 0, k.nutT), [0, 0, t - k.nutT]);
+      empty(outside(nut, pocket), 'nut outside its pocket');
+    });
+
+    test(`the head counterbore is the head plus its clearance, and buries it, ${k.label}`, () => {
+      const pocket = fuseSolids(
+        platePocket({ thickness: t, holeD, recess: { kind: 'counterbore', diameter: k.cboreD, depth: k.cboreDepth } }),
+      );
+      nearAll(size(pocket), [k.cboreD, k.cboreD, t + 2 * EPS]);
+      near(vol(pocket), circle(k.cboreD) * (k.cboreDepth + EPS) + circle(holeD) * (t + EPS - k.cboreDepth));
+      const head = roundHole(k.headD, 0, k.headH);
+      empty(outside(head, pocket), 'head outside its counterbore');
+    });
+  }
+
+  test('the ISO lookups: M5 and M6 give the README table', () => {
+    for (const [bolt, pilot, cboreD, cboreDepth, nutAf, nutDepth] of [
+      [5, 4.2, 9.5, 5, 8, 4.7],
+      [6, 5, 11, 6, 10, 5.2],
+    ] as const) {
+      const p = rigframe({ boltDiameter: bolt }).params;
+      nearAll(
+        [p.postHoleDiameter, p.counterboreDiameter, p.counterboreDepth, p.nutAcrossFlats, p.nutPocketDepth, p.joinerAcrossFlats],
+        [pilot, cboreD, cboreDepth, nutAf, nutDepth, nutAf],
+      );
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Gradual bridging
+// ---------------------------------------------------------------------------
+
+describe('bridging', () => {
+  // The bridge.scad fixture: a 30 x 30 coupon of 8 mm plate, one M5 column
+  // counterbored on its underside, two support layers.
+  const t = 8;
+  const holeD = 5.3;
+  const cboreD = 9.5;
+  const depth = 4.5;
+  const layerH = 0.3;
+  const coupon = (layers: number, face: 'bottom' | 'top' = 'bottom') => {
+    const slab = boxBetween(-15, -15, 0, 15, 15, t);
+    const tools = platePocket({
+      thickness: t,
+      holeD,
+      recess: { kind: 'counterbore', diameter: cboreD, depth },
+      face,
+      bridgeLayers: layers,
+      bridgeLayerHeight: layerH,
+    });
+    return { slab: cutWith(slab, tools), tools };
+  };
+
+  /** The plan area of support step i: the slot clipped by the recess, then regular polygons on the hole. */
+  function stepArea(i: number, layers: number) {
+    const r = cboreD / 2;
+    const w = holeD / 2 + (layers - i) * EPS;
+    if (i === 0) return 2 * (w * Math.sqrt(r * r - w * w) + r * r * Math.asin(w / r));
+    const n = 2 ** (i + 1);
+    return n * w * w * Math.tan(Math.PI / n);
+  }
+
+  test('a bridged counterbore: a slot layer, then a square layer, then the hole', () => {
+    const layers = 2;
+    const { slab } = coupon(layers);
+    const seat = depth - layers * layerH;
+    let removed = (circle(cboreD) - circle(holeD)) * seat;
+    for (let i = 0; i < layers; i++) removed += (stepArea(i, layers) - circle(holeD)) * layerH;
+    nearAll(size(slab), [30, 30, t]);
+    near(vol(slab), 30 * 30 * t - circle(holeD) * t - removed);
+  });
+
+  test('the bolt still passes the support', () => {
+    empty(shared(coupon(2).slab, roundHole(5, -1, t + 2)), 'coupon ∩ bolt');
+  });
+
+  for (const layers of [2, 4]) {
+    test(`${layers} steps shrink onto the hole: each holds the next, and the last holds the hole`, () => {
+      const recess = drawCircle(cboreD / 2);
+      const steps = Array.from({ length: layers }, (_, i) =>
+        prism(supportStep(i, layers, cboreD, holeD).intersect(recess), 0, 1),
+      );
+      for (let i = 0; i + 1 < layers; i++) empty(outside(steps[i + 1]!, steps[i]!), `step ${i + 1} outside step ${i}`);
+      empty(outside(roundHole(holeD, 0, 1), steps[layers - 1]!), 'hole outside the last step');
+    });
+  }
+
+  test('a bridged recess on the top face is the bottom one turned over', () => {
+    const down = fuseSolids(coupon(2, 'bottom').tools);
+    const up = fuseSolids(coupon(2, 'top').tools);
+    const turned = translate(mirrorZ(down), [0, 0, t]);
+    empty(outside(up, turned), 'up-facing recess beyond the turned one');
+    empty(outside(turned, up), 'turned recess beyond the up-facing one');
+  });
+
+  test('a frame bridges only the plates whose recess faces down', () => {
+    const bridged = rigframe({ postFastening: 'through', bridgeLayers: 2 });
+    const plain = rigframe({ postFastening: 'through' });
+    near(vol(bridged.plate('top')), vol(plain.plate('top')), 1e-9);
+    assert.ok(vol(bridged.plate('bottom')) > vol(plain.plate('bottom')) + 1, 'the bottom counterbores are bridged');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Plate edge chamfer
+// ---------------------------------------------------------------------------
+
+describe('plate edge chamfer', () => {
+  // The chamfer.scad fixture: a probe the chamfer's own size in the edge, on the
+  // straight front run, whose inner corner lies on the 45° facet — empty when that
+  // face is chamfered, the whole probe when the edge is square.
+  const ch = 1.5;
+  const half = ch / 2;
+  const run = 240 - 4 * 12;
+  const probe = (z: number) => boxBetween((240 - run) / 2, 0, z, (240 + run) / 2, half, z + half);
+  const full = run * half * half;
+
+  for (const [top, bottom] of [
+    [true, true],
+    [false, true],
+    [true, false],
+    [false, false],
+  ] as const) {
+    test(`top ${top ? 'chamfered' : 'square'}, bottom ${bottom ? 'chamfered' : 'square'}`, () => {
+      const slab = chamferedSlab({
+        width: 240,
+        depth: 165,
+        thickness: 8,
+        cornerRadius: 12,
+        edgeChamfer: ch,
+        chamferTop: top,
+        chamferBottom: bottom,
+      });
+      near(shared(slab, probe(8 - half)), top ? 0 : full, 1e-6);
+      near(shared(slab, probe(0)), bottom ? 0 : full, 1e-6);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The whole frame
+// ---------------------------------------------------------------------------
+
+describe('the frame', () => {
+  const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
+
+  for (const [label, params] of [
+    ['through', { postFastening: 'through' }],
+    ['through, inverted', { postFastening: 'through', throughBoltInverted: true }],
+    ['joiner', { postFastening: 'joiner' }],
+    ['through, three levels', { postFastening: 'through', levels: 3 }],
+    ['through, corner outset', { postFastening: 'through', cornerPostOutset: 3 }],
+    ['through, split', { postFastening: 'through', ...SPLIT }],
+    ['joiner, split', { postFastening: 'joiner', ...SPLIT }],
+    ['through, split and joined', { postFastening: 'through', ...SPLIT, splitPostsJoined: true }],
+    [
+      'through, flush thin blades',
+      { postFastening: 'through', postsAlongWidth: 2, intermediatePostStyle: 'thin', intermediatePostsFlush: true, postThin: 14 },
+    ],
+    ['through, grid split', { postFastening: 'through', postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }],
+    ['through, unequal bays', { postFastening: 'through', bayHeights: [110, 40] }],
+  ] as const) {
+    test(`one rod per column clears every plate and post: ${label}`, () => {
+      empty(rigframe(params as Partial<RigframeParams>).rodClearance(), 'frame ∩ rods');
+    });
+  }
+
+  for (const [label, params] of [
+    ['stock', {}],
+    ['rebated both ends', { postRebate: 'both' }],
+    ['rebated, thin posts', { postRebate: 'both', postsAlongWidth: 2, postsAlongDepth: 1, intermediatePostStyle: 'thin' }],
+    ['rebated, thin corners', { postRebate: 'both', cornerPostStyle: 'thin' }],
+    ['rebated, corners only', { postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 }],
+    ['rebated, two levels', { postRebate: 'both', levels: 2, postFastening: 'through' }],
+    ['rebated, split and joined', { postRebate: 'both', ...SPLIT, splitPostsJoined: true }],
+    ['rebated, walled', { postRebate: 'both', postsAlongWidth: 1, panelSeatsInPosts: true, grooveFront: true, grooveLeft: true }],
+    ['rebated, unequal bays', { postRebate: 'both', postFastening: 'through', bayHeights: [110, 40] }],
+  ] as const) {
+    test(`no post fouls a plate: ${label}`, () => {
+      empty(rigframe(params as Partial<RigframeParams>).postSeating(), 'posts ∩ plates');
+    });
+  }
+
+  // Each rebated end seats its own section post_rebate_depth into a plate.
+  const pilot = circle(4.2);
+  const cornerArea = 20 * 20 - (10 * 10) / 2 - 12 * 12 * (1 - Math.PI / 4) - pilot;
+
+  test('without rebates the posts only butt the plates', () => {
+    empty(rigframe().rebateEngagement(), 'posts inside the plates');
+  });
+
+  test('rebated ends fill their pockets: four corners, both ends', () => {
+    near(rigframe({ postRebate: 'both' }).rebateEngagement(), 8 * cornerArea * 1.5);
+  });
+
+  test('rebated ends fill their pockets: corners and joined pairs', () => {
+    const joinedArea = 2 * 20 * 20 - 2 * pilot;
+    near(rigframe({ postRebate: 'both', ...SPLIT, splitPostsJoined: true }).rebateEngagement(), (8 * cornerArea + 4 * joinedArea) * 1.5);
+  });
+
+  test('rebated ends fill their pockets: the minimal example', () => {
+    const frame = rigframe({ boxWidth: 320, boxDepth: 240, boxHeight: 200, postsAlongWidth: 1, postRebate: 'both' });
+    near(frame.rebateEngagement(), (4 * cornerArea + 2 * (400 - pilot)) * 2 * 1.5);
+    empty(frame.postSeating(), 'posts ∩ plates');
+  });
+
+  test('a corners-only rebate leaves the intermediates flat-ended', () => {
+    const frame = rigframe({ postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 });
+    near(frame.rebateEngagement(), 8 * cornerArea * 1.5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A plate of another footprint
+// ---------------------------------------------------------------------------
+
+describe('a plate on another footprint', () => {
+  // The custom-deck example's frame: an oversized deck over a split, joined,
+  // inverted pass-through frame with every post end rebated.
+  const frame = rigframe({
+    boxWidth: 355,
+    boxDepth: 242,
+    boxHeight: 114,
+    plateCornerRadius: 20,
+    postSize: 27,
+    cornerInnerChamfer: 20,
+    cornerPostStyle: 'rounded',
+    cornerPostOutset: 2,
+    postsAlongWidth: 1,
+    intermediatePostStyle: 'thin',
+    intermediatePostsFlush: true,
+    postThin: 15,
+    footHeight: 0,
+    splitWidths: [1],
+    splitPostsJoined: true,
+    postFastening: 'through',
+    throughBoltInverted: true,
+    postRebate: 'both',
+  });
+  const deck = { width: 384, depth: 267, cornerRadius: 30 };
+  const [ox, oy] = [(deck.width - 355) / 2, (deck.depth - 242) / 2];
+  const t = frame.params.plateThickness;
+  const decks = frame.regions.map((_, i) =>
+    translate(plate(frame.plateSpec('top', i, deck)), [-ox, -oy, frame.params.boxHeight - t]),
+  );
+  const posts = frame.placePosts(frame.tierZ(0));
+
+  test('its sub-plates meet at the frame seam and cover the deck', () => {
+    const [a, b] = decks.map((d) => getBounds(d));
+    near(a!.xMax, frame.regions[0]![2]);
+    near(b!.xMin, frame.regions[0]![2]);
+    near(a!.xMin, -ox);
+    near(b!.xMax, deck.width - ox);
+  });
+
+  test('every post seats in it', () => {
+    for (const post of posts) for (const d of decks) empty(shared(post.shape, d), `${post.name} ∩ deck`);
+  });
+
+  test('one rod per column clears it', () => {
+    for (const [x, y] of frame.fastenerCenters) {
+      for (const d of decks) empty(shared(d, rod(x, y, 5, 0, 120)), `deck ∩ rod at [${x}, ${y}]`);
+    }
+  });
+
+  test('every post top fills its rebate in it', () => {
+    const band = boxBetween(-ox, -oy, frame.params.boxHeight - t, deck.width - ox, deck.depth - oy, frame.params.boxHeight);
+    const pilot = circle(frame.dims.postBoreD);
+    const expectedArea = frame
+      .postFootprints()
+      .reduce((sum, fp, i) => sum + fp.outline.area() - pilot * (frame.placements[i]!.spanX * frame.placements[i]!.spanY), 0);
+    const engaged = posts.reduce((sum, post) => sum + shared(post.shape, band), 0);
+    near(engaged, expectedArea * frame.params.postRebateDepth, 1e-5);
+  });
+});

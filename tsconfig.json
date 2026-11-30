@@ -1,0 +1,24 @@
+{
+  // Type-checks everything: the library, its tests, the models the brep CLI runs and
+  // the examples. Nothing is emitted from here; tsconfig.build.json builds dist/.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "ESNext.Disposable"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // Node runs the sources directly by stripping their types, which only works for
+    // erasable syntax and type-only imports marked as such.
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    // The examples import the package by name, as a consumer does; at run time that
+    // resolves to the built dist/, and here to its source, so type-checking needs no build.
+    "paths": { "brepjs-rigframe": ["./src/index.ts"] }
+  },
+  "include": ["src", "tests", "models", "examples"]
+}

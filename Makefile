@@ -1,0 +1,116 @@
+# brepjs-rigframe — Rigframe for brepjs: a parametric frame library for
+# 3D-printed enclosures.
+#
+# The library is src/; models/<name>.brep.ts are its stock parts and showcase
+# views, which the brep CLI verifies and renders. Model targets act on every
+# model, or on one with MODEL=<name> (e.g. `make verify MODEL=plate`). Requires
+# Node 24+ (`brew install node`).
+
+MODELS  := $(patsubst models/%.brep.ts,%,$(wildcard models/*.brep.ts))
+MODEL   ?=
+SELECT  := $(or $(MODEL),$(MODELS))
+OUT     := out
+MEDIA   := media
+# The brep CLI's own loader warns on Node 26; nothing for us to act on.
+BREP    := NODE_OPTIONS=--no-deprecation npx brep
+NODE    := node --import ./scripts/ts-hooks.mjs
+# `make test K=split` runs only the tests whose name contains "split".
+K       ?=
+TEST    := $(NODE) --test $(if $(K),--test-name-pattern="$(K)")
+# `make bom SET="levels=2 postFastening=through"`, or CONFIG=frame.json.
+SET     ?=
+CONFIG  ?=
+FRAME   := $(if $(CONFIG),--config $(CONFIG)) $(foreach s,$(SET),--set $(s))
+
+.DEFAULT_GOAL := help
+
+## help: list the available targets and models
+help:
+	@echo "brepjs-rigframe — make targets:"
+	@echo
+	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk -F': ' '{printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}'
+	@echo
+	@echo "models: $(MODELS)"
+	@echo
+
+## install: install the toolchain (brepjs + OCCT kernel + brep CLI)
+install: node_modules
+
+node_modules: package.json
+	npm install
+	@touch node_modules
+
+## build: compile the library into dist/, as it is published
+build: node_modules
+	npx tsc -p tsconfig.build.json
+
+## typecheck: type-check the library, tests, models and examples
+typecheck: node_modules
+	npx tsc -p tsconfig.json
+
+## test: run every test layer (K=<pattern> to run only matching tests)
+test: node_modules
+	$(TEST) tests/*.test.ts
+
+## test-render: smoke, golden and OpenSCAD-parity checks for every render case
+test-render: node_modules
+	$(TEST) tests/render.test.ts
+
+## test-validate: every parameter check passes and fails as it should
+test-validate: node_modules
+	$(TEST) tests/validate.test.ts
+
+## test-layout: post layout, splits, panels and outlines (no kernel)
+test-layout: node_modules
+	$(TEST) tests/layout.test.ts tests/outline.test.ts
+
+## test-fit: mating features fit (panels, posts, fasteners, bridging, chamfers)
+test-fit: node_modules
+	$(TEST) tests/fit.test.ts
+
+## test-tooling: bill of materials, printable parts and the rigframe command
+test-tooling: node_modules
+	$(TEST) tests/tooling.test.ts
+
+## test-update: regenerate the golden baselines in tests/golden (review the diff)
+test-update: node_modules
+	UPDATE_GOLDENS=1 $(NODE) --test tests/render.test.ts
+
+## verify: check each model is valid and matches its declared dimensions
+verify: node_modules
+	@set -e; for m in $(SELECT); do \
+		mkdir -p $(OUT)/$$m; \
+		$(BREP) verify models/$$m.brep.ts --check --json $(OUT)/$$m/report.json > /dev/null \
+			&& echo "  ok    $$m" || { echo "  FAIL  $$m (see $(OUT)/$$m/report.json)"; exit 1; }; \
+	done
+
+## render: render each model's preview into media/<name>.png (needs ImageMagick)
+render: node_modules
+	$(NODE) scripts/render.mjs $(SELECT)
+
+## preview: open the live viewer for MODEL, re-evaluating on save
+preview: node_modules
+	@test -n "$(MODEL)" || { echo "usage: make preview MODEL=<name>  (one of: $(MODELS))"; exit 2; }
+	$(BREP) preview models/$(MODEL).brep.ts --watch
+
+## bom: print the bill of materials (CONFIG=frame.json, SET="key=value ...")
+bom: node_modules
+	@$(NODE) src/cli.ts bom $(FRAME)
+
+## export: write every printable part as STEP + STL into out/export (CONFIG=, SET=)
+export: node_modules
+	$(NODE) src/cli.ts export $(FRAME) --out $(OUT)/export
+
+## examples: verify and test the examples, which use the built package as a consumer would
+examples: build
+	$(MAKE) -C examples verify test
+
+## all: typecheck, test, verify, build and the examples
+all: typecheck test verify build examples
+
+## clean: remove generated output (keeps the media/ previews)
+clean:
+	rm -rf $(OUT) dist
+
+.PHONY: help install build typecheck test test-render test-validate test-layout test-fit test-tooling \
+	test-update verify render preview bom export examples all clean

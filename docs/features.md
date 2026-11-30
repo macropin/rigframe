@@ -1,0 +1,202 @@
+# Features
+
+[← README](../README.md)
+
+Every feature is optional and parametric, and off by default: the defaults build a bare frame of
+two plates on four bolted corner posts. Parameters are listed in full in
+[parameters.md](parameters.md).
+
+<details>
+<summary><b>Contents</b></summary>
+
+- [Plates](#plates)
+- [Corner posts](#corner-posts)
+- [Intermediate posts](#intermediate-posts)
+- [Fasteners](#fasteners)
+- [Pass-through fasteners](#pass-through-fasteners)
+- [Joiner fasteners](#joiner-fasteners)
+- [Multiple levels](#multiple-levels)
+- [Post rebates](#post-rebates)
+- [Split plates](#split-plates)
+- [Bridged unsupported holes](#bridged-unsupported-holes)
+- [Wall panels](#wall-panels)
+- [Validation](#validation)
+
+</details>
+
+## Plates
+
+Flat plates with rounded corners (`plateCornerRadius`) and a small chamfer on the outer edge
+(`plateEdgeChamfer`), on the upper face, the lower face or both (`plateChamferTop` /
+`plateChamferBottom`). They carry the fastener holes, and optionally the panel grooves and the post
+rebates. Every plate is built upright: a top plate is not a turned-over bottom plate, so each
+per-edge groove lands on its own edge.
+
+| One plate | The frame exploded |
+| --- | --- |
+| ![A single plate: rounded corners, the edge chamfer, and a counterbored hole at each corner column](../media/plate.png) | ![The stock frame exploded: the two plates lift off the four corner posts](../media/exploded.png) |
+
+## Corner posts
+
+All posts sit flush with the plate edge. The corner posts are shaped to the corner
+(`cornerPostStyle`):
+
+- **rounded** (the default on its own): the outer corner rounded at `plateCornerRadius`, concentric
+  with the plate's own corner, so the post face follows the plate edge exactly; the inner corner
+  chamfered by `cornerInnerChamfer`, leaving the two inner faces parallel to the walls;
+- **thin**: two `postThin` legs butted into an L, each chamfered `cornerThinChamfer` on every
+  corner, inset from the box corner so the legs lie in the plane of the thin blade intermediates;
+- **auto** (the default): thin whenever thin intermediates are present, rounded otherwise.
+
+| Rounded corner post | Thin L corner post |
+| --- | --- |
+| ![A rounded corner post: the outer corner rounded, the inner corner chamfered, a pilot hole in each end](../media/post.png) | ![A thin corner post: two thin legs butted into an L with a small chamfer on every corner](../media/post-thin-corner.png) |
+
+Each corner post turns to face its own corner. Its fastening column sits at the centre of the
+footprint; `cornerPostOutset` moves all four diagonally outboard, the bore and its plate hole
+together, to free plate inboard of the corners — checked to stay on the post and inside the rounded
+plate corner. Rounded corners only: the thin legs are only `postThin` wide.
+
+## Intermediate posts
+
+`postsAlongWidth` and `postsAlongDepth` add posts evenly spaced along the front and back, and the
+left and right edges. The plate holes follow from the same layout, so they can't drift.
+
+| One per width edge | Two per width, one per depth edge | Three per width, two per depth edge |
+| --- | --- | --- |
+| ![Six posts: one extra mid-span on the front and back edges](../media/posts-1w0d.png) | ![Ten posts: two per width edge and one per depth edge](../media/posts-2w1d.png) | ![Fourteen posts: three per width edge and two per depth edge](../media/posts-3w2d.png) |
+
+In the default **block** style each is a square block flush with the edge. The **thin** style
+(`intermediatePostStyle: 'thin'`) narrows each to a blade `postThin` thick facing out, flaring into
+a chamfered foot (`footHeight`, `footFlare`) at each end on its narrow faces.
+`intermediatePostsFlush` seats a blade flush with the plate edge instead of centred on its
+footprint, its column moving out with it.
+
+| Thin blades, with thin L corners | One blade |
+| --- | --- |
+| ![Blade intermediates with flared feet on every edge, and thin L corners](../media/thin-assembled.png) | ![A thin blade post with a flared foot at each end](../media/post-thin.png) |
+
+## Fasteners
+
+**Blind** bolting (the default, `postFastening: 'blind'`): a bolt through each plate threads into a
+pilot hole `boltEngagement` deep in each post end, its head in a counterbore (`boltCounterbore`).
+
+Every fastener dimension is looked up for `boltDiameter` from the ISO tables, so changing the bolt
+resizes the pilot hole, the counterbore, the nut pocket and the joiner cut together:
+
+| Dimension | Taken from | M5 | M6 |
+| --- | --- | --- | --- |
+| `postHoleDiameter` | tapping drill: nominal less the ISO 261 coarse pitch | 4.2 | 5.0 |
+| `counterboreDiameter` | ISO 4762 socket cap head, plus `counterboreClearance` | 9.5 | 11.0 |
+| `counterboreDepth` | ISO 4762 head height: the head seats flush | 5.0 | 6.0 |
+| `nutAcrossFlats` | ISO 4032 hex nut width | 8.0 | 10.0 |
+| `nutPocketDepth` | ISO 4032 nut thickness: the nut seats flush | 4.7 | 5.2 |
+| `joinerAcrossFlats` | ISO 4032 nut width: a coupling nut matches it | 8.0 | 10.0 |
+
+Give any of them to pin it and leave the rest looked up. Give them all to build a size the tables
+don't carry.
+
+## Pass-through fasteners
+
+`postFastening: 'through'`: each post is bored end to end, and one long bolt or threaded rod runs
+the full height of its column, captured only at the two plates — its head in the bottom plate's
+counterbore and a nut in a hex pocket in the top plate (`nutPocket`). The post becomes a pure
+compression spacer.
+
+The through hole clears the rod by `tieRodClearance` per side; the nut pocket is the nut across the
+flats plus `boltClearance`. The top plate is then its own part.
+
+| Exploded, bored end to end | The captured-nut top plate |
+| --- | --- |
+| ![Exploded frame with every post bored end to end for one rod per column](../media/through-exploded.png) | ![The top plate with a hex nut pocket at each corner column](../media/through-nut-plate.png) |
+
+`throughBoltInverted` turns the column over: the bolt drops in from above, its head in the top
+plate and the nut in the bottom plate's underside, so every column is done up from the top.
+
+## Joiner fasteners
+
+`postFastening: 'joiner'`: two cap bolts per column, one through each plate's counterbore, meet a
+long hex joiner (a coupling nut) inside the post. Each post is cut with a hexagonal void its full
+height, `joinerAcrossFlats` plus `joinerClearance` per side, which admits the joiner and stops it
+turning while either bolt is tightened. Both plates keep the counterbore, so one plate part serves
+both.
+
+## Multiple levels
+
+`levels: N` stacks the box: N+1 plates and N tiers of posts, dividing `boxHeight` into N equal
+bays, tied by one rod per column, so it needs the pass-through mode. Each middle plate is clamped
+between the posts above and below it: a plain through hole at each column, and grooves on both
+faces.
+
+`bayHeights` builds **unequal** bays: each bay's clear height, bottom up, setting `levels` and
+`boxHeight` to match. Each bay's posts and panels take its own height.
+
+| Three levels, exploded | Two bays, a middle shelf | Unequal bays |
+| --- | --- | --- |
+| ![A three-level stack exploded: four plates and three tiers of posts](../media/multilevel-exploded.png) | ![Two bays with a middle shelf and panels on the left and back of each](../media/multilevel-shelf.png) | ![A tall main bay under a short shelf, panelled on the left and back](../media/unequal-bays.png) |
+
+## Post rebates
+
+`postRebate` sinks a post end into a shallow pocket cut to its own outline in the plate face, so the
+joint is located by the plate rather than by its bolt alone: `'bottom'` the base of every post,
+`'top'` its upper end, `'both'` both. `postRebatePosts: 'corners'` rebates only the posts built to
+the corner profile, whose asymmetric outline keys the plate against rotation.
+
+A rebated end grows the post by a spigot of the same depth, so `boxHeight`, the plates and the
+clear height between them are unchanged. Every post style is cut its own pocket — the rounded
+corner, the thin L, a block, a blade's flared foot — grown by `postRebateClearance`. A post flush
+with the plate edge has no wall outboard of it, so its pocket opens out of that edge.
+
+![The bottom plate with a rebate at each corner: a shallow pocket cut to the corner post's outline, open at the plate edge](../media/post-rebate.png)
+
+## Split plates
+
+For plates larger than the print bed, `splitWidths` and `splitDepths` (1-based indices into the
+intermediate posts) cut every plate into sub-plates along those posts' lines. Each split doubles
+its post into a touching pair, one under each sub-plate, so the seam is a bolted butt joint;
+splitting both axes makes a grid, with a 2×2 cluster of corner-profile posts at each interior
+crossing. `frame.plate(role, index)` builds sub-plate `index`.
+
+`splitPostsJoined` joins each doubled pair back into one post spanning both columns, bored on each,
+which ties the sub-plates together across the seam. A thin pair must otherwise be footless.
+
+![Exploded split frame: each plate in two sub-plates, the mid-span post doubled into a touching pair at the seam](../media/split-exploded.png)
+
+## Bridged unsupported holes
+
+A recess on a plate's underside — the head counterbore, or with an inverted pass-through column the
+nut pocket — has a roof pierced only by the narrower bolt hole. Printed as modelled, that roof spans
+open air. `bridgeLayers` steps the last print layers of the recess back to shapes a slicer can
+bridge: a slot the width of the hole, then a square on it, then a doubling n-gon. Every step
+circumscribes the hole, so each lands on the ring below it and none intrudes on the bolt.
+
+Which face needs it is a question of how the part prints, so the frame's plates bridge the recess
+on their z = 0 face, and a plate printed face down asks for it on the other (see
+[`examples/custom-deck/`](../examples/custom-deck/)). `bridgeLayerHeight` should be at least the
+layer height you print at. The steps are cut out of the recess, so the head or nut seats
+`bridgeLayers × bridgeLayerHeight` shallower: deepen the recess by that to keep its seat. The
+approach follows [BOSL2 issue #1467](https://github.com/BelfrySCAD/BOSL2/issues/1467).
+
+![In section, seen from below: an M5 head counterbore and an M5 nut pocket, each cut in half through its column, the slot and then the square stepping their roofs onto the bolt hole as two fine ledges](../media/bridged-recesses.png)
+
+## Wall panels
+
+Choose the edges with `grooveFront` / `grooveBack` / `grooveLeft` / `grooveRight`, with
+`panelSeatsInPosts` and `showPanels`. Each wall panel seats `panelGrooveDepth` into a full groove in
+the side of every post it meets as well as into the plates, `panelCover` of material outboard of
+it. An intermediate post divides a wall into separate panels; a split seam carries none. Each panel
+is sized from its groove — `panelGrooveWidth` less twice `panelGrooveClearance` thick, the
+clearance at every edge — so a panel and its groove can't disagree. `panelFlush` thickens each
+panel so its outer face sits flush with the plate edge; the posts and plates are unchanged.
+
+| Partly clad, the front open | Fully enclosed | Exploded, showing the post grooves |
+| --- | --- | --- |
+| ![Intermediate posts on every edge, panels on the left, right and back](../media/edge-panels.png) | ![A panel on every edge, seated in the posts and plates](../media/flush-enclosed.png) | ![The enclosure exploded without its panels, the grooves cut in the posts](../media/flush-exploded.png) |
+
+## Validation
+
+`rigframe()` checks the parameters before it builds anything and throws a `DesignError` naming the
+first problem: a groove that would reach the bolt, a nut pocket that would meet a groove through the
+plate, a counterbore deeper than the plate, posts or flared feet that would collide, a split index
+with no post, bridging steps deeper than their recess, and the rest of the OpenSCAD model's
+`validate()`, in the same order ([`src/validate.ts`](../src/validate.ts)).

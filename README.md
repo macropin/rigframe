@@ -1,0 +1,162 @@
+# Rigframe for brepjs
+
+**The parametric frame system for 3D-printed enclosures, as a brepjs library. For go-boxes,
+battery boxes and black-box builds.**
+
+![The stock frame: two rounded-corner plates joined by four bolted corner posts whose rounded outer faces follow the plate corners](media/assembled.png)
+
+Rigframe generates the structural skeleton of a rigid enclosure — two horizontal plates joined by
+bolted vertical posts — together with optional panels that close the frame into a box. It is a
+reimplementation of [Rigframe for OpenSCAD](https://github.com/macropin/openscad-rigframe) in
+[brepjs](https://github.com/andymai/brepjs): every feature carries over, built as exact B-rep
+geometry, and packaged as a library for brepjs projects laid out like
+[gorillacart](https://github.com/macropin/gorillacart).
+
+The system is frame-first: the load-bearing structure (plates and posts) is independent of the skin
+(panels), so one set of parameters builds a bare open frame, a partly clad one, or a closed box.
+
+<details>
+<summary><b>Contents</b></summary>
+
+- [Quick start](#quick-start)
+- [What you can build](#what-you-can-build)
+- [Features](#features)
+- [Bill of materials and export](#bill-of-materials-and-export)
+- [This repository](#this-repository)
+- [From the OpenSCAD model](#from-the-openscad-model)
+- [Further reading](#further-reading)
+
+</details>
+
+## Quick start
+
+In a brepjs project:
+
+```bash
+npm install github:macropin/brepjs-rigframe brepjs occt-wasm
+```
+
+A part module the `brep` CLI verifies and exports:
+
+```ts
+// src/frame.brep.ts
+import { rigframe } from 'brepjs-rigframe';
+
+const frame = rigframe({ boxWidth: 300, boxDepth: 200, boxHeight: 150, postsAlongWidth: 1 });
+
+export default () => frame.plate('bottom');
+```
+
+```bash
+npx brep export src/frame.brep.ts --step --stl
+```
+
+`rigframe(params)` takes any of the [parameters](docs/parameters.md), validates them, and returns
+the frame: its layout, every part (`plate`, `post`, …), the parts placed in the assembly
+(`assembly()`), the bill of materials and the checks that the parts fit. See the
+[library guide](docs/library.md).
+
+## What you can build
+
+| Fully enclosed | Stacked levels | A custom deck |
+| --- | --- | --- |
+| ![A panel seated in every edge](media/flush-enclosed.png) | ![Two bays with a middle shelf and per-bay panels](media/multilevel-shelf.png) | ![An oversized deck with device windows and vents on a split frame](examples/custom-deck/media/assembled.png) |
+| Any subset of the four walls, the panels seated in the posts | `levels` equal bays, or `bayHeights` unequal ones, on one tie-rod per column | Your own top plate, carrying the frame's columns, rebates and seams — [example](examples/custom-deck/) |
+
+The motivating uses are ham radio go-boxes, black boxes and hard-case builds, LiFePO4 battery
+boxes, and the small project enclosure a one-off electronics build ends up in; nothing in the
+geometry is specific to any of them.
+
+## Features
+
+Every feature is optional and parametric; [features.md](docs/features.md) has each in detail, with
+renders.
+
+- **Plates** with rounded corners and an outer-edge chamfer on either face, counterbored bolt holes
+  or hex nut pockets, panel grooves and post rebates.
+- **Corner posts** shaped to the corner — rounded to follow the plate with a chamfered inner
+  corner, or a thin L in the plane of the blades — with columns that can move outboard
+  (`cornerPostOutset`).
+- **Intermediate posts** along any edge, as blocks or thin blades with flared feet, optionally flush
+  with the edge.
+- **Fasteners** sized together from ISO tables for `boltDiameter`: blind bolts, one pass-through
+  tie-rod per column (optionally inverted), or two cap bolts meeting a hex joiner.
+- **Multiple levels**: N+1 plates and N tiers, in equal bays or `bayHeights` of your own.
+- **Post rebates**: each post end seated in a pocket cut to its own outline.
+- **Split plates** for small print beds, the seam post doubled into a touching pair or joined into
+  one part.
+- **Bridging** of the unsupported roof of every recess that prints face down.
+- **Wall panels** seated in full grooves in the posts and plates, sized from the groove, optionally
+  flush with the edge.
+- **Validation** that fails loudly, naming the parameter, before anything is built.
+- **A bill of materials and per-part export**, computed from the same layout as the geometry.
+
+## Bill of materials and export
+
+```bash
+npx rigframe bom --set postFastening=through --set levels=2
+```
+
+```
+Bill of materials:
+  Qty  Part   Notes
+    3  plate  bottom + 1 middle + top
+    8  post   rounded corners
+    4  rod    M5 long bolt or threaded rod, 1 per column, at least 165 mm under the head (head seat to the nut's outer face)
+    4  nut    M5 hex nut, 1 per column
+```
+
+`rigframe export` writes every distinct printable part as STEP and STL, each in its print
+orientation, with a `parts.json` of what to print and how many. Parts are taken from the placed
+geometry, so a post grooved for a panel is exported grooved.
+
+## This repository
+
+```bash
+make install
+```
+
+```bash
+make test
+```
+
+```bash
+make
+```
+
+`make` lists every target: the tests, `verify` (the [models](models/) against their declared
+dimensions), `render` (the previews in [media/](media/)), `bom` and `export` for any parameters,
+and the [examples](examples/). See [development.md](docs/development.md).
+
+The test suite carries over the OpenSCAD model's layers — smoke, golden, assert, fit and tooling —
+and adds parity: every render case agrees with the OpenSCAD model's own baseline to within its
+faceting error.
+
+| Path | Contents |
+| --- | --- |
+| `src/` | The library |
+| `models/` | The stock parts and showcase views, for the `brep` CLI |
+| `tests/` | The test suite and its baselines |
+| `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts), a [custom deck](examples/custom-deck/) and the [radio go box](examples/radio-go-box/) |
+| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [development](docs/development.md) |
+
+## From the OpenSCAD model
+
+- **Parameters** are the same names in camelCase (`box_width` → `boxWidth`). A `*_override` that is
+  0 for "look it up" is an optional parameter left unset. [parameters.md](docs/parameters.md) maps
+  every one.
+- **Parts** are methods rather than a `part` switch: `part="nut_plate"` is `frame.plate('top')`, and
+  `plate_index` is the second argument.
+- **Geometry is exact**: arcs are arcs, not `$fn = 64` facets, so volumes and fits are exact.
+- **New**: unequal bays (`bayHeights`), plates of another footprint (`plateSpec(role, index,
+  footprint)`), screw lengths in the bill of materials, and an export of every distinct printed
+  part with its grooves.
+
+## Further reading
+
+- [docs/features.md](docs/features.md) — each feature, with its parameters and renders.
+- [docs/library.md](docs/library.md) — the API, custom parts, recipes.
+- [docs/parameters.md](docs/parameters.md) — every parameter and its default.
+- [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
+- [examples/README.md](examples/README.md) — Rigframe used as a library.
+- [LICENSE](LICENSE) — BSD 3-Clause.
