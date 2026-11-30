@@ -1,6 +1,6 @@
 # Type-checks, tests and verifies the library on every push and pull request,
 # then builds the package and verifies the examples against it, as a consumer
-# would use it.
+# would use it, and type-checks and builds the configurator.
 
 name: CI
 
@@ -41,3 +41,6 @@ jobs:
 
       - name: Build, and verify the examples against the build
         run: make examples
+
+      - name: Type-check and build the configurator
+        run: make web-build

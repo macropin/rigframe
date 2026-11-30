@@ -2,7 +2,7 @@
   "name": "brepjs-rigframe",
   "version": "0.1.0",
   "type": "module",
-  "description": "Rigframe for brepjs: a parametric frame library for 3D-printed enclosures \u2014 plates, bolted posts and wall panels",
+  "description": "Rigframe for brepjs: a parametric frame library for 3D-printed enclosures — plates, bolted posts and wall panels",
   "license": "BSD-3-Clause",
   "engines": {
     "node": ">=24"
@@ -39,10 +39,12 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/three": "0.187.0",
     "brepjs": "20.13.2",
     "brepjs-cad": "^0.178.0",
     "occt-wasm": "5.11.0",
     "three": "0.187.0",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vite": "8.3.6"
   }
 }

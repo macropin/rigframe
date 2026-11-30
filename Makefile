@@ -2,9 +2,9 @@
 # 3D-printed enclosures.
 #
 # The library is src/; models/<name>.brep.ts are its stock parts and showcase
-# views, which the brep CLI verifies and renders. Model targets act on every
-# model, or on one with MODEL=<name> (e.g. `make verify MODEL=plate`). Requires
-# Node 24+ (`brew install node`).
+# views, which the brep CLI verifies and renders; web/ is the configurator. Model
+# targets act on every model, or on one with MODEL=<name> (e.g. `make verify
+# MODEL=plate`). Requires Node 24+ (`brew install node`).
 
 MODELS  := $(patsubst models/%.brep.ts,%,$(wildcard models/*.brep.ts))
 MODEL   ?=
@@ -72,6 +72,10 @@ test-fit: node_modules
 test-tooling: node_modules
 	$(TEST) tests/tooling.test.ts
 
+## test-web: the configurator's form covers every parameter, and its links round-trip (no kernel)
+test-web: node_modules
+	$(TEST) tests/web.test.ts
+
 ## test-update: regenerate the golden baselines in tests/golden (review the diff)
 test-update: node_modules
 	UPDATE_GOLDENS=1 $(NODE) --test tests/render.test.ts
@@ -105,12 +109,21 @@ export: node_modules
 examples: build
 	$(MAKE) -C examples verify test
 
+## web: run the configurator locally at http://localhost:5174/
+web: node_modules
+	npx vite web
+
+## web-build: type-check and build the configurator into web/dist, a static site
+web-build: node_modules
+	npx tsc -p web
+	npx vite build web
+
 ## all: typecheck, test, verify, build and the examples
 all: typecheck test verify build examples
 
 ## clean: remove generated output (keeps the media/ previews)
 clean:
-	rm -rf $(OUT) dist
+	rm -rf $(OUT) dist web/dist
 
 .PHONY: help install build typecheck test test-render test-validate test-layout test-fit test-tooling \
-	test-update verify render preview bom export examples all clean
+	test-web test-update verify render preview bom export examples web web-build all clean

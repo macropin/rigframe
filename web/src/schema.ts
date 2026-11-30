@@ -1,0 +1,648 @@
+// The configurator's form: every parameter rigframe() takes, grouped as
+// docs/parameters.md groups them, each with its control, its range, a line of
+// help, and when it applies to the frame as it stands. A field that doesn't apply
+// is hidden, and its value is neither built nor linked.
+//
+// The defaults are the library's (src/config.ts); nothing here restates one.
+
+import type { Flags, RigframeParams, SettledParams } from '../../src/config.js';
+import { isoSizes } from '../../src/iso.js';
+
+export type ParamName = keyof RigframeParams;
+
+/** What a field's `applies` and `derived` read: the frame as it stands. */
+export interface Context {
+  /** Every parameter: the defaults, the changes that apply, and what the bay heights set. */
+  readonly values: RigframeParams;
+  /** The same with every optional one filled in, as the geometry reads them. */
+  readonly settled: SettledParams | undefined;
+  readonly flags: Flags;
+}
+
+interface Base {
+  readonly name: ParamName;
+  readonly label: string;
+  readonly help: string;
+  /** Whether the parameter changes the frame as it stands. Default: always. */
+  readonly applies?: (c: Context) => boolean;
+}
+
+/** A dimension or a count: a slider and a number box. */
+export interface NumberField extends Base {
+  readonly kind: 'number';
+  /** `mm`, or `''` for a count, which takes whole numbers only. */
+  readonly unit: 'mm' | '';
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  /** The value another parameter sets, when one does: shown, but not changeable. */
+  readonly derived?: (c: Context) => number | undefined;
+}
+
+/** An optional dimension: left unset, it takes the ISO figure or `baseTolerance`. */
+export interface AutoField extends Base {
+  readonly kind: 'auto';
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  /** Where an unset value comes from. */
+  readonly from: 'iso' | 'base';
+}
+
+/** A feature switched on or off. */
+export interface ToggleField extends Base {
+  readonly kind: 'toggle';
+}
+
+/** One of a few forms of a feature. */
+export interface ChoiceField extends Base {
+  readonly kind: 'choice';
+  readonly options: readonly { readonly value: string | number; readonly label: string }[];
+}
+
+/** `bayHeights`: one clear height per bay, bottom up; empty for equal bays. */
+export interface BaysField extends Base {
+  readonly kind: 'bays';
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+}
+
+/** `splitWidths` / `splitDepths`: which intermediate posts along an edge the plates split at. */
+export interface SplitsField extends Base {
+  readonly kind: 'splits';
+  /** The count of posts the 1-based indices pick from. */
+  readonly along: 'postsAlongWidth' | 'postsAlongDepth';
+}
+
+export type Field = NumberField | AutoField | ToggleField | ChoiceField | BaysField | SplitsField;
+
+export interface Group {
+  readonly title: string;
+  readonly fields: readonly Field[];
+}
+
+// ---------------------------------------------------------------------------
+// When a field applies
+// ---------------------------------------------------------------------------
+
+const byBays = (c: Context) => c.values.bayHeights.length > 0;
+const chamfered = (c: Context) => c.values.plateEdgeChamfer > 0;
+const roundedCorners = (c: Context) => !c.flags.thinCorners;
+const thinCorners = (c: Context) => c.flags.thinCorners;
+const intermediates = (c: Context) => c.values.postsAlongWidth > 0 || c.values.postsAlongDepth > 0;
+const blades = (c: Context) => c.flags.thinIntermediates;
+const rebated = (c: Context) => c.flags.hasRebate;
+const blind = (c: Context) => !c.flags.boredThrough;
+const counterbored = (c: Context) => c.values.boltCounterbore;
+const through = (c: Context) => c.flags.throughMode;
+const nutPocketed = (c: Context) => c.flags.throughMode && c.values.nutPocket;
+const joiner = (c: Context) => c.flags.joinerMode;
+/** A plate's underside has a recess to bridge: the nut pocket of an inverted column, else the counterbore. */
+const bridgeable = (c: Context) =>
+  c.flags.throughMode && c.values.throughBoltInverted ? c.values.nutPocket : c.values.boltCounterbore;
+const seated = (c: Context) => c.values.panelSeatsInPosts;
+const panelled = (c: Context) => c.values.panelSeatsInPosts && c.flags.hasGroove;
+
+// ---------------------------------------------------------------------------
+// The form
+// ---------------------------------------------------------------------------
+
+const choices = <T extends string>(...options: [T, string][]) =>
+  options.map(([value, label]) => ({ value, label }));
+
+export const groups: readonly Group[] = [
+  {
+    title: 'Overall size',
+    fields: [
+      { kind: 'number', name: 'boxWidth', label: 'Width', unit: 'mm', min: 50, max: 1000, step: 1, help: 'External width (X).' },
+      { kind: 'number', name: 'boxDepth', label: 'Depth', unit: 'mm', min: 50, max: 1000, step: 1, help: 'External depth (Y).' },
+      {
+        kind: 'number',
+        name: 'boxHeight',
+        label: 'Height',
+        unit: 'mm',
+        min: 30,
+        max: 1000,
+        step: 1,
+        help: 'External height (Z), outer face to outer face.',
+        derived: (c) => (byBays(c) ? c.values.boxHeight : undefined),
+      },
+    ],
+  },
+  {
+    title: 'Levels',
+    fields: [
+      {
+        kind: 'number',
+        name: 'levels',
+        label: 'Levels',
+        unit: '',
+        min: 1,
+        max: 6,
+        step: 1,
+        help: 'Stacked bays of equal height: N+1 plates and N tiers of posts, tied by one rod per column. More than one needs through fastening.',
+        derived: (c) => (byBays(c) ? c.values.levels : undefined),
+      },
+      {
+        kind: 'bays',
+        name: 'bayHeights',
+        label: 'Bay heights',
+        min: 5,
+        max: 1000,
+        step: 0.5,
+        help: "Unequal bays: each bay's clear height between its plates, bottom up. They set the levels and the height.",
+      },
+    ],
+  },
+  {
+    title: 'Plates',
+    fields: [
+      { kind: 'number', name: 'plateThickness', label: 'Thickness', unit: 'mm', min: 2, max: 30, step: 0.5, help: 'Plate thickness.' },
+      {
+        kind: 'number',
+        name: 'plateCornerRadius',
+        label: 'Corner radius',
+        unit: 'mm',
+        min: 0.5,
+        max: 60,
+        step: 0.5,
+        help: "Rounded corner radius, in plan. Also the rounded corner posts' outer radius.",
+      },
+      {
+        kind: 'number',
+        name: 'plateEdgeChamfer',
+        label: 'Edge chamfer',
+        unit: 'mm',
+        min: 0,
+        max: 5,
+        step: 0.1,
+        help: 'Chamfer on the outermost edges; 0 for none.',
+      },
+      { kind: 'toggle', name: 'plateChamferTop', label: 'Chamfer the upper edge', help: 'Chamfer the upper outer edge of every plate.', applies: chamfered },
+      { kind: 'toggle', name: 'plateChamferBottom', label: 'Chamfer the lower edge', help: 'Chamfer the lower outer edge of every plate.', applies: chamfered },
+    ],
+  },
+  {
+    title: 'Corner posts',
+    fields: [
+      { kind: 'number', name: 'postSize', label: 'Post size', unit: 'mm', min: 6, max: 60, step: 0.5, help: 'Post cross-section: the side of its square footprint.' },
+      {
+        kind: 'choice',
+        name: 'cornerPostStyle',
+        label: 'Style',
+        options: choices(['auto', 'Auto'], ['rounded', 'Rounded'], ['thin', 'Thin']),
+        help: 'Rounded: the outer corner follows the plate. Thin: an L of two legs in the plane of the thin intermediates. Auto: thin whenever thin intermediate posts exist.',
+      },
+      {
+        kind: 'number',
+        name: 'cornerInnerChamfer',
+        label: 'Inner chamfer',
+        unit: 'mm',
+        min: 0,
+        max: 50,
+        step: 0.5,
+        help: 'Chamfer across the inner corner of a rounded corner post.',
+        applies: roundedCorners,
+      },
+      {
+        kind: 'number',
+        name: 'cornerThinChamfer',
+        label: 'Thin chamfer',
+        unit: 'mm',
+        min: 0,
+        max: 5,
+        step: 0.1,
+        help: 'Chamfer on every corner of the thin L.',
+        applies: thinCorners,
+      },
+      {
+        kind: 'number',
+        name: 'cornerPostOutset',
+        label: 'Column outset',
+        unit: 'mm',
+        min: 0,
+        max: 10,
+        step: 0.1,
+        help: 'Moves each corner column diagonally outboard by this much on each axis: the bore and its plate hole move together.',
+        applies: roundedCorners,
+      },
+    ],
+  },
+  {
+    title: 'Intermediate posts',
+    fields: [
+      {
+        kind: 'number',
+        name: 'postsAlongWidth',
+        label: 'Along the width',
+        unit: '',
+        min: 0,
+        max: 12,
+        step: 1,
+        help: 'Posts evenly spaced along each width edge (front and back).',
+      },
+      {
+        kind: 'number',
+        name: 'postsAlongDepth',
+        label: 'Along the depth',
+        unit: '',
+        min: 0,
+        max: 12,
+        step: 1,
+        help: 'Posts evenly spaced along each depth edge (left and right).',
+      },
+      {
+        kind: 'choice',
+        name: 'intermediatePostStyle',
+        label: 'Style',
+        options: choices(['block', 'Block'], ['thin', 'Thin']),
+        help: 'Block: a square block flush with the plate edge. Thin: a narrowed blade with a flared foot at each end.',
+        applies: intermediates,
+      },
+      {
+        kind: 'number',
+        name: 'postThin',
+        label: 'Blade thickness',
+        unit: 'mm',
+        min: 2,
+        max: 30,
+        step: 0.5,
+        help: "The blade's thickness, facing out. Also the thin corner's leg thickness.",
+        applies: (c) => c.flags.thinIntermediates || c.flags.thinCorners,
+      },
+      {
+        kind: 'toggle',
+        name: 'intermediatePostsFlush',
+        label: 'Flush with the edge',
+        help: 'Seat each blade flush with the plate edge instead of centred on its footprint.',
+        applies: blades,
+      },
+      { kind: 'number', name: 'footHeight', label: 'Foot height', unit: 'mm', min: 0, max: 100, step: 0.5, help: 'Height of the flared foot at each end of a blade.', applies: blades },
+      {
+        kind: 'number',
+        name: 'footFlare',
+        label: 'Foot flare',
+        unit: 'mm',
+        min: 0,
+        max: 30,
+        step: 0.5,
+        help: "How far a blade's foot flares per side, on its narrow faces.",
+        applies: blades,
+      },
+    ],
+  },
+  {
+    title: 'Fit',
+    fields: [
+      {
+        kind: 'number',
+        name: 'baseTolerance',
+        label: 'Base tolerance',
+        unit: 'mm',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: 'Master fit clearance per side: every clearance left on auto takes it.',
+      },
+    ],
+  },
+  {
+    title: 'Post rebates',
+    fields: [
+      {
+        kind: 'choice',
+        name: 'postRebate',
+        label: 'Rebated ends',
+        options: choices(['none', 'None'], ['bottom', 'Bottom'], ['top', 'Top'], ['both', 'Both']),
+        help: 'Seat post ends in a pocket cut to their outline in the plate face. A rebated end grows a spigot of the same depth, so the height is unchanged.',
+      },
+      { kind: 'number', name: 'postRebateDepth', label: 'Depth', unit: 'mm', min: 0.1, max: 10, step: 0.1, help: 'Rebate depth into the plate face.', applies: rebated },
+      {
+        kind: 'auto',
+        name: 'postRebateClearance',
+        label: 'Clearance',
+        from: 'base',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: 'Fit clearance round the post outline, per side.',
+        applies: rebated,
+      },
+      {
+        kind: 'choice',
+        name: 'postRebatePosts',
+        label: 'Posts',
+        options: choices(['all', 'All'], ['corners', 'Corners']),
+        help: 'Corners: only the posts built to the corner profile are rebated, which keys the plate against turning.',
+        applies: rebated,
+      },
+    ],
+  },
+  {
+    title: 'Fasteners',
+    fields: [
+      {
+        kind: 'choice',
+        name: 'boltDiameter',
+        label: 'Bolt size',
+        options: isoSizes.map((size) => ({ value: size, label: `M${size}` })),
+        help: 'Every fastener dimension left on auto is looked up for this size in the ISO tables.',
+      },
+      {
+        kind: 'number',
+        name: 'boltClearance',
+        label: 'Hole clearance',
+        unit: 'mm',
+        min: 0,
+        max: 2,
+        step: 0.05,
+        help: 'Clearance added to the plate holes, across the diameter.',
+      },
+      {
+        kind: 'auto',
+        name: 'postHoleDiameter',
+        label: 'Pilot hole',
+        from: 'iso',
+        min: 1,
+        max: 30,
+        step: 0.1,
+        help: 'Pilot hole bored into blind post ends. Auto: the tapping drill for the bolt size.',
+        applies: blind,
+      },
+      {
+        kind: 'number',
+        name: 'boltEngagement',
+        label: 'Engagement',
+        unit: 'mm',
+        min: 2,
+        max: 80,
+        step: 0.5,
+        help: 'How deep a blind bolt engages each post end.',
+        applies: blind,
+      },
+      { kind: 'toggle', name: 'boltCounterbore', label: 'Counterbore', help: 'Counterbore the plate outer face for the bolt head.' },
+      {
+        kind: 'auto',
+        name: 'counterboreDiameter',
+        label: 'Counterbore diameter',
+        from: 'iso',
+        min: 2,
+        max: 50,
+        step: 0.1,
+        help: 'Auto: the ISO 4762 socket cap head, plus the counterbore clearance.',
+        applies: counterbored,
+      },
+      {
+        kind: 'number',
+        name: 'counterboreClearance',
+        label: 'Counterbore clearance',
+        unit: 'mm',
+        min: 0,
+        max: 5,
+        step: 0.1,
+        help: 'Clearance round the head, across the diameter, while the counterbore diameter is on auto.',
+        applies: (c) => c.values.boltCounterbore && c.values.counterboreDiameter === undefined,
+      },
+      {
+        kind: 'auto',
+        name: 'counterboreDepth',
+        label: 'Counterbore depth',
+        from: 'iso',
+        min: 0.5,
+        max: 25,
+        step: 0.1,
+        help: 'Auto: the ISO 4762 head height, so the head seats flush.',
+        applies: counterbored,
+      },
+    ],
+  },
+  {
+    title: 'Pass-through and joiner fasteners',
+    fields: [
+      {
+        kind: 'choice',
+        name: 'postFastening',
+        label: 'Fastening',
+        options: choices(['blind', 'Blind'], ['through', 'Through'], ['joiner', 'Joiner']),
+        help: 'Blind: a bolt through each plate into a blind hole in each post end. Through: one rod per column, head in one plate, nut in the other. Joiner: two cap bolts per column meeting a hex joiner captured in the post.',
+      },
+      {
+        kind: 'auto',
+        name: 'tieRodClearance',
+        label: 'Rod clearance',
+        from: 'base',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: 'Clearance on the post through hole, per side.',
+        applies: through,
+      },
+      { kind: 'toggle', name: 'nutPocket', label: 'Nut pocket', help: 'Recess a hex nut pocket in the captured-nut plate.', applies: through },
+      {
+        kind: 'auto',
+        name: 'nutAcrossFlats',
+        label: 'Nut across the flats',
+        from: 'iso',
+        min: 2,
+        max: 50,
+        step: 0.1,
+        help: 'Auto: the ISO 4032 nut. The pocket is this plus the hole clearance.',
+        applies: nutPocketed,
+      },
+      {
+        kind: 'auto',
+        name: 'nutPocketDepth',
+        label: 'Nut pocket depth',
+        from: 'iso',
+        min: 0.5,
+        max: 25,
+        step: 0.1,
+        help: 'Auto: the ISO 4032 nut thickness, so the nut seats flush.',
+        applies: nutPocketed,
+      },
+      {
+        kind: 'toggle',
+        name: 'throughBoltInverted',
+        label: 'Bolt from above',
+        help: 'The bolt drops in from above: head in the top plate, nut in the bottom.',
+        applies: through,
+      },
+      {
+        kind: 'auto',
+        name: 'joinerAcrossFlats',
+        label: 'Joiner across the flats',
+        from: 'iso',
+        min: 2,
+        max: 50,
+        step: 0.1,
+        help: 'Auto: the ISO 4032 nut, which a coupling nut matches across the flats.',
+        applies: joiner,
+      },
+      {
+        kind: 'auto',
+        name: 'joinerClearance',
+        label: 'Joiner clearance',
+        from: 'base',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: 'Clearance on the hex cut, per side.',
+        applies: joiner,
+      },
+    ],
+  },
+  {
+    title: '3D printing',
+    fields: [
+      {
+        kind: 'number',
+        name: 'bridgeLayers',
+        label: 'Bridging layers',
+        unit: '',
+        min: 0,
+        max: 8,
+        step: 1,
+        help: "Bridging steps in the roof of the recess on each plate's underside, so a slicer bridges up to the hole; 0 for none.",
+        applies: bridgeable,
+      },
+      {
+        kind: 'number',
+        name: 'bridgeLayerHeight',
+        label: 'Layer height',
+        unit: 'mm',
+        min: 0.05,
+        max: 1,
+        step: 0.01,
+        help: 'Height of each step: at least the layer height you print at.',
+        applies: (c) => bridgeable(c) && c.values.bridgeLayers > 0,
+      },
+    ],
+  },
+  {
+    title: 'Panels',
+    fields: [
+      {
+        kind: 'toggle',
+        name: 'panelSeatsInPosts',
+        label: 'Seat panels in the posts',
+        help: 'Wall panels seat in full grooves in the posts as well as the plates. Needed for any panel.',
+      },
+      { kind: 'toggle', name: 'grooveFront', label: 'Front panel', help: 'A wall panel on the front edge.', applies: seated },
+      { kind: 'toggle', name: 'grooveBack', label: 'Back panel', help: 'A wall panel on the back edge.', applies: seated },
+      { kind: 'toggle', name: 'grooveLeft', label: 'Left panel', help: 'A wall panel on the left edge.', applies: seated },
+      { kind: 'toggle', name: 'grooveRight', label: 'Right panel', help: 'A wall panel on the right edge.', applies: seated },
+      { kind: 'toggle', name: 'showPanels', label: 'Show the panels', help: 'Place the panels in the assembly.', applies: panelled },
+      {
+        kind: 'number',
+        name: 'panelGrooveWidth',
+        label: 'Groove width',
+        unit: 'mm',
+        min: 0.5,
+        max: 10,
+        step: 0.1,
+        help: 'Groove width, across the edge: the panel slides into this.',
+        applies: panelled,
+      },
+      {
+        kind: 'number',
+        name: 'panelGrooveDepth',
+        label: 'Groove depth',
+        unit: 'mm',
+        min: 0.5,
+        max: 15,
+        step: 0.1,
+        help: 'Groove depth into the plate face and the post side faces.',
+        applies: panelled,
+      },
+      {
+        kind: 'auto',
+        name: 'panelGrooveClearance',
+        label: 'Groove clearance',
+        from: 'base',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: 'Fit clearance between panel and groove, per side.',
+        applies: panelled,
+      },
+      {
+        kind: 'number',
+        name: 'panelCover',
+        label: 'Cover',
+        unit: 'mm',
+        min: 0,
+        max: 10,
+        step: 0.1,
+        help: 'Post and plate material left outboard of a panel.',
+        applies: panelled,
+      },
+      {
+        kind: 'toggle',
+        name: 'panelFlush',
+        label: 'Flush panels',
+        help: 'Thicken each panel so its outer face sits flush with the plate edge.',
+        applies: panelled,
+      },
+    ],
+  },
+  {
+    title: 'Plate splits',
+    fields: [
+      {
+        kind: 'splits',
+        name: 'splitWidths',
+        label: 'Split at width posts',
+        along: 'postsAlongWidth',
+        help: 'Split every plate at these posts along the width edges, counted from x = 0, cutting across X. Each split doubles its post into a touching pair, one under each sub-plate.',
+        applies: (c) => c.values.postsAlongWidth > 0,
+      },
+      {
+        kind: 'splits',
+        name: 'splitDepths',
+        label: 'Split at depth posts',
+        along: 'postsAlongDepth',
+        help: 'The same at the posts along the depth edges, counted from y = 0, cutting across Y.',
+        applies: (c) => c.values.postsAlongDepth > 0,
+      },
+      {
+        kind: 'toggle',
+        name: 'splitPostsJoined',
+        label: 'Join the split posts',
+        help: 'Join each doubled pair into one post spanning both columns.',
+        applies: (c) => c.flags.hasSplits,
+      },
+    ],
+  },
+  {
+    title: 'Display',
+    fields: [
+      {
+        kind: 'number',
+        name: 'explodeGap',
+        label: 'Explode gap',
+        unit: 'mm',
+        min: 0,
+        max: 200,
+        step: 1,
+        help: 'Vertical gap between parts in the exploded view.',
+      },
+    ],
+  },
+];
+
+/** Every field, in the form's order. */
+export const fields: readonly Field[] = groups.flatMap((group) => group.fields);
+
+const byName = new Map<string, Field>(fields.map((field) => [field.name, field]));
+
+/** The field for a parameter name, if it is one. */
+export function fieldOf(name: string): Field | undefined {
+  return byName.get(name);
+}
+
+/** Whether a field's value is built and linked: it applies, and no other parameter sets it. */
+export function editable(field: Field, c: Context): boolean {
+  if (field.applies && !field.applies(c)) return false;
+  return field.kind !== 'number' || field.derived?.(c) === undefined;
+}

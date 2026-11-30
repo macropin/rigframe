@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rigframe configurator</title>
+    <meta
+      name="description"
+      content="Set the parameters of a Rigframe enclosure frame, preview its assembly in 3D, and download every printable part as STL or STEP."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='5' rx='2' fill='%23a9b0bb'/%3E%3Crect x='3' y='24' width='26' height='5' rx='2' fill='%23a9b0bb'/%3E%3Crect x='5' y='8' width='5' height='16' fill='%234682b4'/%3E%3Crect x='22' y='8' width='5' height='16' fill='%234682b4'/%3E%3C/svg%3E"
+    />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">Configurator</p>
+        <h1>Rigframe</h1>
+        <p class="lede">
+          Set the frame's parameters, preview the assembly, and download every part to print. The
+          frame is built here in your browser, so nothing is uploaded.
+        </p>
+      </div>
+      <nav class="links" aria-label="Documentation">
+        <a href="https://github.com/macropin/brepjs-rigframe/blob/main/docs/parameters.md">Parameters</a>
+        <a href="https://github.com/macropin/brepjs-rigframe">Source and docs on GitHub</a>
+      </nav>
+    </header>
+
+    <main class="workspace">
+      <aside class="panel" aria-labelledby="params-title">
+        <div class="panel-top">
+          <div class="panel-head">
+            <h2 id="params-title">Parameters</h2>
+            <div class="panel-actions">
+              <button id="copy-link" class="button quiet small" type="button">Copy link</button>
+              <button id="save-json" class="button quiet small" type="button">Save frame.json</button>
+              <button id="reset" class="button quiet small" type="button" disabled>Reset</button>
+            </div>
+          </div>
+          <div id="problem" class="problem" role="alert" hidden></div>
+        </div>
+        <form id="params" class="params" novalidate></form>
+      </aside>
+
+      <div class="stage">
+        <section class="preview" aria-label="Preview">
+          <div id="viewer" class="viewer"></div>
+          <div id="overlay" class="overlay" hidden></div>
+          <div class="preview-bar">
+            <span id="readout" class="readout"></span>
+            <span class="spacer"></span>
+            <label class="switch small" for="exploded">
+              <input type="checkbox" role="switch" id="exploded" />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span class="switch-label">Exploded</span>
+            </label>
+            <button id="reset-view" type="button" class="button quiet small">Reset view</button>
+          </div>
+        </section>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <section class="card" aria-labelledby="parts-title">
+          <div class="card-head">
+            <h2 id="parts-title">Printable parts</h2>
+            <p id="parts-total" class="card-note"></p>
+          </div>
+          <p class="card-lede">
+            Each distinct part once, in its print orientation, with how many to print. Point at one
+            to find it in the preview.
+          </p>
+          <div class="table-wrap">
+            <table class="table parts" id="parts">
+              <thead>
+                <tr>
+                  <th scope="col">Part</th>
+                  <th scope="col" class="num">Qty</th>
+                  <th scope="col">Size</th>
+                  <th scope="col" class="files">Download</th>
+                </tr>
+              </thead>
+              <tbody id="parts-body"></tbody>
+            </table>
+          </div>
+          <p id="parts-empty" class="empty"></p>
+        </section>
+
+        <section class="card" aria-labelledby="bom-title">
+          <div class="card-head">
+            <h2 id="bom-title">Bill of materials</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="table bom" id="bom">
+              <thead>
+                <tr>
+                  <th scope="col" class="num">Qty</th>
+                  <th scope="col">Part</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody id="bom-body"></tbody>
+            </table>
+          </div>
+          <p id="bom-empty" class="empty"></p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span id="kernel-status" class="kernel" data-state="loading">Geometry kernel: starting</span>
+      <span>
+        Built with <a href="https://github.com/andymai/brepjs">brepjs</a> on OpenCascade
+        (<a href="https://github.com/andymai/occt-wasm">occt-wasm</a>, LGPL-2.1). Drag the preview to
+        turn it; scroll or pinch to zoom.
+      </span>
+    </footer>
+
+    <noscript>
+      <p class="noscript">
+        The configurator needs JavaScript. To build the parts from source instead, see
+        <a href="https://github.com/macropin/brepjs-rigframe">GitHub</a>.
+      </p>
+    </noscript>
+  </body>
+</html>

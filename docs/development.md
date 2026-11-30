@@ -23,6 +23,8 @@ make bom         # the bill of materials (SET="key=value ...", CONFIG=frame.json
 make export      # every printable part as STEP + STL into out/export
 make examples    # build, then verify and test the examples against dist/
 make preview MODEL=plate   # live viewer, re-evaluating on save
+make web         # the configurator, served locally, reloading on save
+make web-build   # type-check the configurator and build it into web/dist
 make all         # typecheck, test, verify, build and the examples
 ```
 
@@ -38,6 +40,7 @@ Model targets act on every model, or on one with `MODEL=<name>`.
 | `tests/` | The test layers, golden baselines and the OpenSCAD parity figures |
 | `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs` |
 | `examples/` | Consumers of the built package |
+| `web/` | The [configurator](#configurator): a static site that builds the frame in the browser |
 | `media/` | The committed previews |
 | `out/` | Generated output (git-ignored) |
 
@@ -57,6 +60,7 @@ extension for anything run outside the `brep` CLI. Only erasable TypeScript is a
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
 | fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners, rods, joiners, nuts and heads in their cuts, bridging steps, chamfer faces, a plate of another footprint, and the frame-wide checks |
 | tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end |
+| web | `tests/web.test.ts` | The configurator's form has a field for every parameter, at the library's default and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
 
 **Coverage ships with the change that needs it.** A new option defaults to today's behaviour, so
 every existing case builds identically; a new part or config adds a render case; a new check adds a
@@ -85,6 +89,43 @@ tessellates each part and three.js renders it in headless Chrome, plates grey, p
 panels tan, and a bolt-on part shown fitted tomato, through one camera fitted to the model; a model
 that exports `view` is seen from that direction instead. The brep viewer draws every body in one
 grey, so it can't colour them. A new model ships with its preview, referenced from the docs.
+
+## Configurator
+
+[`web/`](../web/) is the counterpart of the OpenSCAD model's Customizer: a static site, built with
+Vite, that builds the frame in the browser with this library.
+
+| File | Contents |
+| --- | --- |
+| `web/src/schema.ts` | The form: every parameter as a field, with its group, control, range, help and when it applies |
+| `web/src/state.ts` | The changes from the defaults, which of them apply, and the link that carries them |
+| `web/src/worker.ts` | Registers the kernel and builds the frame, off the page's main thread |
+| `web/src/viewer.ts` | The three.js preview |
+| `web/src/main.ts` | The page: the form, the parts list, the bill of materials and the downloads |
+
+The worker loads occt-wasm, kept in the browser's Cache Storage between visits, and registers it, as
+the library leaves that to its caller. A build reports in stages: `rigframe(params)` and `bom(frame)`
+first, which need no kernel, so a `DesignError` shows by the form at once; then `frame.assembly()`,
+tessellated as `scripts/render.mjs` tessellates it and coloured by `partColours`; then
+`printableParts(frame)`, each written as STL or STEP when it is downloaded. A newer build drops an
+older one between stages. Each placed part rises by the multiple of `explodeGap` that
+`frame.assembly(gap)` lifts it by, so the exploded view, and a change of gap, need no rebuild.
+
+A field that doesn't apply to the frame as it stands — a nut pocket with blind bolts, a split at a
+post no longer there — is hidden, and its value is neither built nor linked; the page keeps it in
+case it applies again. Bay heights set the levels and the height, which then show but can't be
+changed.
+
+The parameters that apply ride in the link, in the form's order:
+`#boxWidth=300&postFastening=through&splitWidths=1,2`. A link edited by hand is tidied: names and
+values the form doesn't take are dropped, and numbers are brought into their field's range.
+
+**A new parameter needs a field** in `web/src/schema.ts`, in its group: `make test-web` fails until
+it has one.
+
+Asset URLs in the build are relative, so `web/dist` serves from any path; `BASE_PATH` sets an
+absolute base instead. [`.claude/launch.json`](../.claude/launch.json) runs the dev server (`web`)
+and the built site (`web-dist`, after `make web-build`) in the desktop app's browser pane.
 
 ## Conventions
 

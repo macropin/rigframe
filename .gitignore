@@ -3,6 +3,7 @@ context/
 node_modules/
 out/
 dist/
+web/dist/
 tmp/
 
 # media/ is tracked — it holds the README previews

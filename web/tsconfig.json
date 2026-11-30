@@ -1,0 +1,20 @@
+{
+  // Type-checks the configurator (`make web-build`): the page, the geometry worker,
+  // and the library sources they import. Vite bundles it; nothing is emitted here.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // As the library: ./schema.ts and ./state.ts also run under Node, in the tests.
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
