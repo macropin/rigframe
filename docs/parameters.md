@@ -27,6 +27,7 @@ it unset to take the ISO figure for `boltDiameter` (*ISO*). A clearance left uns
 | Parameter | Default | Meaning | OpenSCAD |
 | --- | --- | --- | --- |
 | `levels` | 1 | Stacked bays: N+1 plates and N tiers of posts, dividing `boxHeight` into N equal bays, tied by one rod per column. More than one needs `postFastening: 'through'`. | `levels` |
+| `bayHeights` | `[]` | Unequal bays: each bay's clear height between its plates, bottom up. Sets `levels` and `boxHeight` to match; given as well, they must agree. Empty: `levels` equal bays. | — |
 
 ## Plates
 

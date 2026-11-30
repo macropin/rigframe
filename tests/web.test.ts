@@ -36,8 +36,11 @@ describe('the form', () => {
       [...docs.keys()],
     );
     for (const group of groups) {
-      const names = group.fields.map((f) => f.name as string);
-      for (const name of docs.get(group.title) ?? []) assert.ok(names.includes(name), `${name} belongs in ${group.title}`);
+      assert.deepEqual(
+        [...(docs.get(group.title) ?? [])].sort(),
+        group.fields.map((f) => f.name as string).sort(),
+        `docs/parameters.md lists the ${group.title} fields`,
+      );
     }
   });
 
