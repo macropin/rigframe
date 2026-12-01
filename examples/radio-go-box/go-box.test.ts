@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { compound, cut, cylinder, getSolids, translate, unwrap, type Shape3D } from 'brepjs';
-import { boxBetween, common, DesignError, type RigframeParams } from 'brepjs-rigframe';
+import { boxBetween, common, DesignError, type RigframeParams } from 'rigframe';
 
 import { shared, size, vol } from '../../tests/metrics.js';
 import { design, goBox, type GoBox, type GoBoxParams } from './go-box.js';

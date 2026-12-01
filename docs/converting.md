@@ -22,7 +22,7 @@ frame, and the same coordinates, so a cutout's numbers carry over unchanged.
 
 | OpenSCAD | brepjs |
 | --- | --- |
-| `include <rigframe.scad>` | `import { rigframe } from 'brepjs-rigframe'` |
+| `include <rigframe.scad>` | `import { rigframe } from 'rigframe'` |
 | A parameter reassigned after the include | Passed in: `rigframe({ boxWidth: 280 })` |
 | `part = "none"`, then a switch of your own | One `.brep.ts` module per part, default-exporting it |
 | `difference() { the_plate("top"); cutouts(); }` | `cutTools(frame.plate('top'), cutouts)` |

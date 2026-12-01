@@ -51,7 +51,7 @@ import {
   type Rect,
   type RigframeParams,
   type Vec2,
-} from 'brepjs-rigframe';
+} from 'rigframe';
 
 import {
   adapterPlate,

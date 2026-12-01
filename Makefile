@@ -1,4 +1,4 @@
-# brepjs-rigframe — Rigframe for brepjs: a parametric frame library for
+# rigframe — Rigframe for brepjs: a parametric frame library for
 # 3D-printed enclosures.
 #
 # The library is src/; models/<name>.brep.ts are its stock parts and showcase
@@ -26,7 +26,7 @@ FRAME   := $(if $(CONFIG),--config $(CONFIG)) $(foreach s,$(SET),--set $(s))
 
 ## help: list the available targets and models
 help:
-	@echo "brepjs-rigframe — make targets:"
+	@echo "rigframe — make targets:"
 	@echo
 	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk -F': ' '{printf "  \033[1m%-14s\033[0m %s\n", $$1, $$2}'
 	@echo

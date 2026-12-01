@@ -31,7 +31,7 @@ import {
   rigframe,
   type PlacedPart,
   type Vec2,
-} from 'brepjs-rigframe';
+} from 'rigframe';
 
 // ---------------------------------------------------------------------------
 // The frame

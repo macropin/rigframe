@@ -9,7 +9,7 @@
  *
  *   npx brep verify examples/minimal/minimal.brep.ts --check
  */
-import { rigframe } from 'brepjs-rigframe';
+import { rigframe } from 'rigframe';
 
 const frame = rigframe({
   boxWidth: 320,

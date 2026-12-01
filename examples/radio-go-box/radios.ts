@@ -14,7 +14,7 @@
  * Units: millimetres.
  */
 import { cylinder, drawCircle, drawRectangle, rotate, translate, type Drawing, type Shape3D, type ValidSolid } from 'brepjs';
-import { boxBetween, check, Outline, platePocket, prism, type Point, type Vec2 } from 'brepjs-rigframe';
+import { boxBetween, check, Outline, platePocket, prism, type Point, type Vec2 } from 'rigframe';
 
 /** Overshoot, so a cut breaks cleanly out of the face it is made in. */
 export const EPS = 0.01;

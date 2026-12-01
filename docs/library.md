@@ -3,7 +3,7 @@
 [← README](../README.md)
 
 Rigframe is a library for brepjs projects whose parts are `src/<name>.brep.ts` modules that the
-`brep` CLI verifies and exports. A part imports `brepjs-rigframe`, builds a frame from its own
+`brep` CLI verifies and exports. A part imports the `rigframe` package, builds a frame from its own
 parameters, and takes the parts it needs — stock, or customised with geometry of its own.
 
 <details>
@@ -47,7 +47,7 @@ registerKernel('occt-wasm', OcctWasmAdapter.fromKernel(await OcctKernel.init()))
 ## A frame
 
 ```ts
-import { rigframe } from 'brepjs-rigframe';
+import { rigframe } from 'rigframe';
 
 const frame = rigframe({ boxWidth: 300, postsAlongWidth: 1, postFastening: 'through' });
 ```
@@ -88,7 +88,7 @@ A part module in your project:
 
 ```ts
 // src/frame-plate.brep.ts
-import { rigframe } from 'brepjs-rigframe';
+import { rigframe } from 'rigframe';
 
 export const defaults = { width: 300, depth: 200, height: 150 } as const;
 
@@ -122,7 +122,7 @@ colour it by, or name it in an assembly STEP file:
 
 ```ts
 import { exportAssemblySTEP } from 'brepjs';
-import { partColours } from 'brepjs-rigframe';
+import { partColours } from 'rigframe';
 
 const step = exportAssemblySTEP(
   frame.assembly().map((p) => ({ shape: p.shape, name: p.name, color: partColours[p.kind] })),
@@ -135,7 +135,7 @@ each tier floats between its plates. `frame.params.explodeGap` is the default vi
 ## Bill of materials and export
 
 ```ts
-import { bom, printableParts } from 'brepjs-rigframe';
+import { bom, printableParts } from 'rigframe';
 
 for (const row of bom(frame)) console.log(row.qty, row.part, row.note);
 for (const part of printableParts(frame)) console.log(part.count, part.name);
@@ -170,7 +170,7 @@ Every plate is built from a `PlateSpec` — the slab, the columns, the recess at
 the rebates and the sub-plate clip — so a custom plate starts from the stock one's:
 
 ```ts
-import { cutTools, plate } from 'brepjs-rigframe';
+import { cutTools, plate } from 'rigframe';
 
 const spec = frame.plateSpec('top');
 const deck = cutTools(plate(spec), myCutouts);

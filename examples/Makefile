@@ -1,7 +1,7 @@
 # Examples — Rigframe used as a library, the way a project of your own uses it.
 #
-# Each example imports `brepjs-rigframe` by name, which resolves to the built
-# package (../dist), so build it first: `make build` at the root, which
+# Each example imports the `rigframe` package by name, which resolves to its
+# build in ../dist, so build it first: `make build` at the root, which
 # `make examples` there does for you. Targets act on every example model, or on
 # one with MODEL=<dir>/<name> (e.g. `make verify MODEL=custom-deck/deck-0`).
 # An example with a Makefile of its own (radio-go-box) drives its own models.

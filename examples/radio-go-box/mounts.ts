@@ -21,7 +21,7 @@ import {
   type Point,
   type Rect,
   type Vec2,
-} from 'brepjs-rigframe';
+} from 'rigframe';
 
 import { EPS, roundConvex, roundedRect, type RadioParams, type Radios } from './radios.js';
 

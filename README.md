@@ -39,7 +39,7 @@ A part module the `brep` CLI verifies and exports:
 
 ```ts
 // src/frame.brep.ts
-import { rigframe } from 'brepjs-rigframe';
+import { rigframe } from 'rigframe';
 
 const frame = rigframe({ boxWidth: 300, boxDepth: 200, boxHeight: 150, postsAlongWidth: 1 });
 

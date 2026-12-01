@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { compound, cut, cylinder, translate, unwrap, type Shape3D } from 'brepjs';
-import { boxBetween, common, cutTools, isoScrew, Outline, platePocket, prism, type Point, type Vec2 } from 'brepjs-rigframe';
+import { boxBetween, common, cutTools, isoScrew, Outline, platePocket, prism, type Point, type Vec2 } from 'rigframe';
 
 import { outside, shared, size, vol } from '../../tests/metrics.js';
 import { goBox } from './go-box.js';

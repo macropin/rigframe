@@ -2,7 +2,7 @@
  * Rigframe for brepjs: a parametric frame for 3D-printed enclosures — two or more
  * plates held apart by bolted posts, with optional wall panels.
  *
- *   import { rigframe } from 'brepjs-rigframe';
+ *   import { rigframe } from 'rigframe';
  *   const frame = rigframe({ boxWidth: 300, postsAlongWidth: 1 });
  *   const plate = frame.plate('bottom');
  *

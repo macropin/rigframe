@@ -2,8 +2,8 @@
 
 [← README](../README.md)
 
-Each example is what a project of your own would contain: a `.brep.ts` module that imports
-`brepjs-rigframe` by name, builds a frame from its own parameters, and adds geometry of its own.
+Each example is what a project of your own would contain: a `.brep.ts` module that imports the
+`rigframe` package by name, builds a frame from its own parameters, and adds geometry of its own.
 Nothing here changes the library.
 
 | Example | What it shows |
@@ -43,7 +43,7 @@ outline, and the post grows a spigot to fill it, so the box is still exactly `bo
 ![Exploded view of a larger keyed box: two plates lift off four rounded corner posts and two mid-span block posts, a shallow rebate pocket cut to each post's outline in the bottom plate](minimal/media/minimal.png)
 
 ```ts
-import { rigframe } from 'brepjs-rigframe';
+import { rigframe } from 'rigframe';
 
 const frame = rigframe({ boxWidth: 320, boxDepth: 240, boxHeight: 200, postsAlongWidth: 1, postRebate: 'both' });
 
