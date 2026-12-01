@@ -21,7 +21,7 @@ make build       # compile src/ into dist/, as published
 make render      # the previews into media/
 make bom         # the bill of materials (SET="key=value ...", CONFIG=frame.json)
 make export      # every printable part as STEP + STL into out/export
-make examples    # build, then verify and test the examples against dist/
+make examples    # build, then verify the examples against dist/
 make preview MODEL=plate   # live viewer, re-evaluating on save
 make web         # the configurator, served locally, reloading on save
 make web-build   # type-check the configurator and build it into web/dist

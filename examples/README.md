@@ -10,7 +10,11 @@ Nothing here changes the library.
 | --- | --- |
 | [`minimal/`](minimal/minimal.brep.ts) | The smallest use: parameters in, the stock assembly out. |
 | [`custom-deck/`](custom-deck/) | A real build's pattern: an oversized top plate with your own cutouts, carrying the frame's columns, rebates and split seam. |
-| [`radio-go-box/`](radio-go-box/) | The whole build that pattern comes from: two radios face up in the deck, their retainers and mounts, a battery tray and strap, a second frame in the case lid, and a bill of materials with every screw length worked out. |
+
+The whole build that pattern comes from is a project of its own,
+[Rigframe twin](https://github.com/macropin/rigframe-twin): two radios face up in the deck, their
+retainers and mounts, a battery tray and strap, a second frame in the case lid, and a bill of
+materials with every screw length worked out. It depends on this package as any project does.
 
 The examples import the **built** package, as a consumer does, so build it first. From the repo
 root:
@@ -19,8 +23,8 @@ root:
 make examples
 ```
 
-That builds `dist/`, verifies every example model against its `expected` block and runs the
-examples' own tests. The examples have their own Makefile for the rest:
+That builds `dist/` and verifies every example model against its `expected` block. The examples
+have their own Makefile for the rest:
 
 ```bash
 make -C examples verify
@@ -55,12 +59,6 @@ export default () => frame.assemblyShape(frame.params.explodeGap);
 See [custom-deck/README.md](custom-deck/README.md).
 
 ![The custom deck box: an oversized deck split at mid-width, carrying two device windows with counterbored ear holes and a vent grid behind each, on a floor-sized frame of rounded corner posts and joined mid-span blades](custom-deck/media/assembled.png)
-
-## `radio-go-box/` — a whole build
-
-See [radio-go-box/README.md](radio-go-box/README.md).
-
-![The radio go box assembled: a hollowed floor in two halves, six posts, and an oversized deck carrying two radio windows with a vent grid behind each](radio-go-box/media/assembled.png)
 
 ## The pattern
 

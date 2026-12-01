@@ -2,10 +2,10 @@
 
 [← Examples](../README.md)
 
-A frame whose top plate is not the stock one. It follows the pattern of the
-[radio go box](../radio-go-box/): a case that is wider at its rim than at its floor, so the frame
-stands on the floor and the deck spans the rim, carrying a window and four counterbored ear holes
-for each device face, and a vent grid behind each.
+A frame whose top plate is not the stock one. It follows the pattern of the radio go box in
+[Rigframe twin](https://github.com/macropin/rigframe-twin): a case that is wider at its rim than
+at its floor, so the frame stands on the floor and the deck spans the rim, carrying a window and
+four counterbored ear holes for each device face, and a vent grid behind each.
 
 ![The assembled deck box: the stock bottom plates and posts, and the oversized deck with its windows and vents](media/assembled.png)
 

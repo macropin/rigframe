@@ -190,8 +190,9 @@ const deck = translate(plate(spec), [-ox, -oy, 0]); // back over the frame
 ```
 
 [`examples/custom-deck/`](../examples/custom-deck/) is the whole pattern;
-[`examples/radio-go-box/`](../examples/radio-go-box/) takes it the whole way — the parts that bolt to
-the deck and the floor, a second frame in the case lid, and a bill of materials of its own.
+[Rigframe twin](https://github.com/macropin/rigframe-twin), a radio go box, takes it the whole way
+— the parts that bolt to the deck and the floor, a second frame in the case lid, and a bill of
+materials of its own.
 
 **A post of your own.** `placedPost(placement, h)` is any post as it stands; build a variant from
 the builders below with `frame.bore` for its column, so it is bored as the frame's own are.

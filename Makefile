@@ -105,9 +105,9 @@ bom: node_modules
 export: node_modules
 	$(NODE) src/cli.ts export $(FRAME) --out $(OUT)/export
 
-## examples: verify and test the examples, which use the built package as a consumer would
+## examples: verify the examples, which use the built package as a consumer would
 examples: build
-	$(MAKE) -C examples verify test
+	$(MAKE) -C examples verify
 
 ## web: run the configurator locally at http://localhost:5174/
 web: node_modules

@@ -5,7 +5,8 @@
 A project built on [Rigframe for OpenSCAD](https://github.com/macropin/openscad-rigframe) converts
 to this library one for one: the same parameters in camelCase, the same parts as methods on the
 frame, and the same coordinates, so a cutout's numbers carry over unchanged.
-[`examples/radio-go-box/`](../examples/radio-go-box/) is a whole project converted this way.
+[Rigframe twin](https://github.com/macropin/rigframe-twin), a radio go box, is a whole project
+converted this way.
 
 <details>
 <summary><b>Contents</b></summary>

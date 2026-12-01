@@ -64,7 +64,9 @@ the frame: its layout, every part (`plate`, `post`, …), the parts placed in th
 
 The motivating uses are ham radio go-boxes, black boxes and hard-case builds, LiFePO4 battery
 boxes, and the small project enclosure a one-off electronics build ends up in; nothing in the
-geometry is specific to any of them.
+geometry is specific to any of them. [Rigframe twin](https://github.com/macropin/rigframe-twin) is
+a whole radio go box built on it: two transceivers in the deck, a battery tray, a second frame in
+the case lid and a bill of materials.
 
 ## Features
 
@@ -152,7 +154,7 @@ The test suite runs in layers — render, validate, layout, fit, tooling and web
 | `src/` | The library |
 | `models/` | The stock parts and showcase views, for the `brep` CLI |
 | `tests/` | The test suite and its baselines |
-| `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts), a [custom deck](examples/custom-deck/) and the [radio go box](examples/radio-go-box/) |
+| `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts) and a [custom deck](examples/custom-deck/) |
 | `web/` | The [configurator](#configurator) |
 | `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [converting from OpenSCAD](docs/converting.md), [development](docs/development.md) |
 
@@ -171,4 +173,5 @@ value of the `part` switch is a method on the frame (`part="nut_plate"` → `fra
 - [docs/converting.md](docs/converting.md) — converting a project from Rigframe for OpenSCAD.
 - [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
 - [examples/README.md](examples/README.md) — Rigframe used as a library.
+- [Rigframe twin](https://github.com/macropin/rigframe-twin) — a whole build: a radio go box.
 - [LICENSE](LICENSE) — BSD 3-Clause.

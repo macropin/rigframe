@@ -4,7 +4,6 @@
 # build in ../dist, so build it first: `make build` at the root, which
 # `make examples` there does for you. Targets act on every example model, or on
 # one with MODEL=<dir>/<name> (e.g. `make verify MODEL=custom-deck/deck-0`).
-# An example with a Makefile of its own (radio-go-box) drives its own models.
 
 ROOT    := ..
 MODELS  := $(patsubst %.brep.ts,%,$(wildcard */*.brep.ts))
@@ -39,14 +38,6 @@ verify: $(ROOT)/dist/index.js
 render: $(ROOT)/dist/index.js
 	cd $(ROOT) && node --import ./scripts/ts-hooks.mjs scripts/render.mjs $(addprefix examples/,$(addsuffix .brep.ts,$(SELECT)))
 
-## test: run the examples' own tests, against the built package
-test: $(ROOT)/dist/index.js
-	cd $(ROOT) && node --import ./scripts/ts-hooks.mjs --test $(addprefix examples/,$(wildcard */*.test.ts))
-
-## bom: print the radio go box's bill of materials
-bom: $(ROOT)/dist/index.js
-	@cd $(ROOT) && node --import ./scripts/ts-hooks.mjs examples/radio-go-box/bom.ts
-
 ## export: write each example model as STEP + STL into out/examples/<model>/
 export: $(ROOT)/dist/index.js
 	@set -e; for m in $(SELECT); do \
@@ -54,4 +45,4 @@ export: $(ROOT)/dist/index.js
 		$(BREP) export $$m.brep.ts --step --stl --out $(OUT)/$$m; \
 	done
 
-.PHONY: help verify render test bom export
+.PHONY: help verify render export
