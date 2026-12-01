@@ -198,5 +198,5 @@ panel so its outer face sits flush with the plate edge; the posts and plates are
 `rigframe()` checks the parameters before it builds anything and throws a `DesignError` naming the
 first problem: a groove that would reach the bolt, a nut pocket that would meet a groove through the
 plate, a counterbore deeper than the plate, posts or flared feet that would collide, a split index
-with no post, bridging steps deeper than their recess, and the rest of the OpenSCAD model's
-`validate()`, in the same order ([`src/validate.ts`](../src/validate.ts)).
+with no post, bridging steps deeper than their recess, and the rest in
+[`src/validate.ts`](../src/validate.ts).

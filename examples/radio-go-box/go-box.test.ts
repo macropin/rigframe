@@ -1,5 +1,5 @@
 /**
- * The go box's own cases, the OpenSCAD model's `go box:` cases in tests/run.py:
+ * The go box's own cases:
  *
  *   - every placement check passes as built, and catches the change it is there for,
  *     with its own message;
@@ -431,8 +431,8 @@ describe('go box: the bill of materials', () => {
     };
     for (const [part, n] of Object.entries(counts)) assert.equal(qty(goBox, part), n, part);
   });
-  // The lengths are the ones the OpenSCAD model's README derives by hand: M5 × 110 over the
-  // stack, M3 × 14 up the SB50 relief, M4 × 25 across its ring.
+  // The lengths worked out by hand: M5 × 110 over the stack, M3 × 14 up the SB50
+  // relief, M4 × 25 across its ring.
   test('it works out every screw length from the geometry', () => {
     const lengths = {
       'column-bolt': 109.5,

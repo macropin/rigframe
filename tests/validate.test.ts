@@ -1,8 +1,7 @@
 /**
- * The assert layer: every check in validate() passes for valid input and fails,
- * with its own message, for invalid input — the OpenSCAD model's ASSERT_CASES,
- * the parameters named in camelCase. No geometry is built: `rigframe()` validates
- * before it builds anything.
+ * The validate layer: every check in validate() passes for valid input and fails,
+ * with its own message, for invalid input. No geometry is built: `rigframe()`
+ * validates before it builds anything.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

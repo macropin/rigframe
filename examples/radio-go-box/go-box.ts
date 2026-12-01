@@ -15,9 +15,9 @@
  * stands in the case lid (everything named `lid…`), turned over onto the deck.
  *
  * `design(overrides)` builds the whole box from its parameters and checks every
- * placement first, as the OpenSCAD model's asserts do: a cutout that would break into
- * the frame, or a part that would not fit, throws a `DesignError` naming the parameter
- * to change. Nothing is built until a part is asked for, and each part once.
+ * placement first: a cutout that would break into the frame, or a part that would
+ * not fit, throws a `DesignError` naming the parameter to change. Nothing is built
+ * until a part is asked for, and each part once.
  *
  * Units: millimetres, in the frame's coordinates: the floor footprint from the origin,
  * z = 0 on the case floor. Each plate is built in its own frame, z = 0..plateThickness.

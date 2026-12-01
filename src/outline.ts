@@ -3,15 +3,14 @@
  * rebate pockets cut to them.
  *
  * An outline knows its exact area (Green's theorem), its bounds, how to move
- * rigidly, and how to grow by a mitred offset — OpenSCAD's `offset(delta = …)`:
- * every line moves out by the offset, every arc changes radius about its own
- * centre, and the joins are re-intersected, so corners stay sharp and an arc that
- * met its neighbours tangentially still does. The same outline gives the brepjs
- * drawing the geometry is extruded from, so a profile and its pocket can't
- * disagree.
+ * rigidly, and how to grow by a mitred offset: every line moves out by the
+ * offset, every arc changes radius about its own centre, and the joins are
+ * re-intersected, so corners stay sharp and an arc that met its neighbours
+ * tangentially still does. The same outline gives the brepjs drawing the
+ * geometry is extruded from, so a profile and its pocket can't disagree.
  *
- * Arcs are given by centre, end point and the way they turn, as in gorillacart's
- * outline.ts. Angles in degrees at the API, radians inside.
+ * Arcs are given by centre, end point and the way they turn. Angles in degrees at
+ * the API, radians inside.
  */
 import { draw, type Drawing } from 'brepjs';
 
@@ -205,10 +204,10 @@ export class Outline {
   }
 
   /**
-   * Grown outward by `delta` (shrunk for a negative one), with sharp mitred joins:
-   * OpenSCAD's `offset(delta = …)`. Lines move along their outward normal; arcs keep
-   * their centre and change radius; each join is where the two moved neighbours
-   * meet again, so a tangent join stays tangent.
+   * Grown outward by `delta` (shrunk for a negative one), with sharp mitred joins.
+   * Lines move along their outward normal; arcs keep their centre and change
+   * radius; each join is where the two moved neighbours meet again, so a tangent
+   * join stays tangent.
    */
   offset(delta: number): Outline {
     if (delta === 0) return this;

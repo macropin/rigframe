@@ -1,8 +1,7 @@
 /**
  * The fit layer: mating features mate. Each case builds the real production
  * geometry and checks an intersection or difference against what it should be —
- * empty, or an exact volume worked out from the parameters. The OpenSCAD model's
- * FIT_CASES, with exact areas where it had to use faceted ones.
+ * empty, or an exact volume worked out from the parameters.
  */
 import './kernel.js';
 
@@ -60,7 +59,7 @@ const mirrorZ = (shape: Shape3D) => mirror(shape, { normal: [0, 0, 1], at: [0, 0
 // ---------------------------------------------------------------------------
 
 describe('wall panels', () => {
-  // The panel.scad fixture: a front wall panel between the corner posts.
+  // A front wall panel between the corner posts.
   const panelParams: Partial<RigframeParams> = {
     postSize: 22,
     panelSeatsInPosts: true,
@@ -193,7 +192,6 @@ describe('corner posts', () => {
 // ---------------------------------------------------------------------------
 
 describe('pass-through and joiner fasteners', () => {
-  // The through.scad fixture.
   const h = 154;
   const s = 22;
   const centre = (shape: Shape3D) => translate(shape, [s / 2, s / 2, 0]);
@@ -274,8 +272,8 @@ describe('pass-through and joiner fasteners', () => {
 // ---------------------------------------------------------------------------
 
 describe('bridging', () => {
-  // The bridge.scad fixture: a 30 x 30 coupon of 8 mm plate, one M5 column
-  // counterbored on its underside, two support layers.
+  // A 30 x 30 coupon of 8 mm plate, one M5 column counterbored on its underside,
+  // two support layers.
   const t = 8;
   const holeD = 5.3;
   const cboreD = 9.5;
@@ -349,9 +347,9 @@ describe('bridging', () => {
 // ---------------------------------------------------------------------------
 
 describe('plate edge chamfer', () => {
-  // The chamfer.scad fixture: a probe the chamfer's own size in the edge, on the
-  // straight front run, whose inner corner lies on the 45° facet — empty when that
-  // face is chamfered, the whole probe when the edge is square.
+  // A probe the chamfer's own size in the edge, on the straight front run, whose
+  // inner corner lies on the 45° facet — empty when that face is chamfered, the
+  // whole probe when the edge is square.
   const ch = 1.5;
   const half = ch / 2;
   const run = 240 - 4 * 12;

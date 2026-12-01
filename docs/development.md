@@ -34,10 +34,10 @@ Model targets act on every model, or on one with `MODEL=<name>`.
 
 | Path | Contents |
 | --- | --- |
-| `src/` | The library, one file per concern: see the [plan](reimplementation-plan.md#source-layout) |
+| `src/` | The library, one file per concern: see [Source](#source) |
 | `src/cli.ts` | The `rigframe` command (`bom`, `export`, `params`) |
 | `models/` | The stock parts and showcase views, as `.brep.ts` modules with `expected` blocks |
-| `tests/` | The test layers, golden baselines and the OpenSCAD parity figures |
+| `tests/` | The test layers and the golden baselines |
 | `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs` |
 | `examples/` | Consumers of the built package |
 | `web/` | The [configurator](#configurator): a static site that builds the frame in the browser |
@@ -49,13 +49,35 @@ Node strips the types itself, and [`scripts/ts-hooks.mjs`](../scripts/ts-hooks.m
 extension for anything run outside the `brep` CLI. Only erasable TypeScript is allowed
 (`erasableSyntaxOnly`), and type-only imports are marked as such.
 
+### Source
+
+One file per concern. The first seven are arithmetic and need no kernel.
+
+| File | Contents |
+| --- | --- |
+| `params.ts` | `DesignError` and `check()` |
+| `config.ts` | `RigframeParams`, `defaults` and the option unions; the settled parameters, derived dimensions and flags |
+| `iso.ts` | The ISO 261 coarse pitch, ISO 4762 socket cap head and ISO 4032 hex nut tables |
+| `outline.ts` | Closed 2D outlines of lines and arcs: exact area, rigid moves, the mitred offset, the brepjs drawing |
+| `layout.ts` | Post layout and placement, the columns, the seams, the sub-plate grid, the wall panels |
+| `profiles.ts` | Post outlines — rounded corner, thin L, rectangle — placed in plate coordinates |
+| `validate.ts` | The checks, in order |
+| `solid.ts` | `single()` and the boolean helpers |
+| `slab.ts` | The plate blank, `chamferedSlab()` |
+| `fasteners.ts` | `platePocket()`, `bridgedRecess()`, `postPocket()` |
+| `plate.ts`, `post.ts`, `panel.ts` | The part builders, each from its specification |
+| `frame.ts` | `rigframe(params)`: the frame's layout, parts, placement, assembly and checks |
+| `bom.ts` | The bill of materials, and the printable parts |
+| `cli.ts` | The `rigframe` command |
+| `index.ts` | The public API |
+
 ## Tests
 
 `make test` runs every layer with Node's test runner, each file in its own process:
 
 | Layer | File | Checks |
 | --- | --- | --- |
-| render | `tests/render.test.ts` | Every case in `tests/cases.ts` (the OpenSCAD model's render cases, by the same names) builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact — and the OpenSCAD model's own baselines within its faceting error |
+| render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
 | fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners, rods, joiners, nuts and heads in their cuts, bridging steps, chamfer faces, a plate of another footprint, and the frame-wide checks |
@@ -74,10 +96,6 @@ make test-update
 
 Review the diff in `tests/golden/` and say what moved. An unexpected change is a regression.
 
-**Parity.** `tests/parity/openscad-goldens.json` holds the OpenSCAD model's baselines. Every case
-with a counterpart agrees with it to within 0.2% of volume and 0.05 mm of bounds — the OpenSCAD
-model facets each arc at `$fn = 64`, which is all the difference.
-
 ## Models and previews
 
 Each `models/<name>.brep.ts` default-exports its shape and exports the `expected` block
@@ -92,8 +110,8 @@ grey, so it can't colour them. A new model ships with its preview, referenced fr
 
 ## Configurator
 
-[`web/`](../web/) is the counterpart of the OpenSCAD model's Customizer: a static site, built with
-Vite, that builds the frame in the browser with this library.
+[`web/`](../web/) is a static site, built with Vite, that builds the frame in the browser with this
+library.
 
 | File | Contents |
 | --- | --- |
@@ -129,12 +147,11 @@ and the built site (`web-dist`, after `make web-build`) in the desktop app's bro
 
 ## Conventions
 
-- **The project's vocabulary**, carried over from the OpenSCAD model: an edge is *chamfered*, a
-  post end *rebated*, a plate *split*; a hole that passes right through is a *through hole*, one
-  that stops is a *bore*; a fit allowance is a *clearance*.
-- **Names**: parameters are the OpenSCAD names in camelCase. `D` ends a diameter (`boltHoleD`), a
-  depth is `Depth`, a height `H`/`Height`, across the flats `Af`. Prefix a name with the feature it
-  belongs to.
+- **The project's vocabulary**: an edge is *chamfered*, a post end *rebated*, a plate *split*; a
+  hole that passes right through is a *through hole*, one that stops is a *bore*; a fit allowance
+  is a *clearance*.
+- **Names**: parameters are camelCase. `D` ends a diameter (`boltHoleD`), a depth is `Depth`, a
+  height `H`/`Height`, across the flats `Af`. Prefix a name with the feature it belongs to.
 - **Name the parameter, don't restate its value**, in comments and docs: a number written in prose
   is only right on the day it is written.
 - **British spelling**: colour, centre, behaviour.

@@ -44,7 +44,6 @@ describe('outline', () => {
 });
 
 describe('post profiles', () => {
-  // The corner_post.scad fixture's post.
   const s = 22;
   const c = 8;
   const r = 12;

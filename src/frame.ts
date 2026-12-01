@@ -71,7 +71,7 @@ export type PlateRole = 'bottom' | 'top' | 'middle';
 /** What a placed part is. */
 export type PartKind = 'plate' | 'post' | 'panel';
 
-/** The colours parts are drawn in, as the OpenSCAD model draws them. */
+/** The colour each kind of part is drawn in. */
 export const partColours: Readonly<Record<PartKind, string>> = {
   plate: '#dcdcdc', // Gainsboro
   post: '#4682b4', // SteelBlue

@@ -1,7 +1,7 @@
 /**
- * The SB50's fit cases, the OpenSCAD model's tests/sb50.scad: the retainer ring
- * against the deck it is rebated into, on a coupon of the deck round the SB50 — its
- * own cuts from the go box's builder, the ring where its ear screws pull it.
+ * The SB50's fit cases: the retainer ring against the deck it is rebated into, on a
+ * coupon of the deck round the SB50 — its own cuts from the go box's builder, the
+ * ring where its ear screws pull it.
  */
 import '../../tests/kernel.js';
 

@@ -3,9 +3,8 @@
 [← Examples](../README.md)
 
 A whole build on Rigframe, used as a library: a frame that drops into a large Tactix touch case
-and carries two transceivers — a Retevis RT95 and a Xiegu G90 — face up in its deck. It is the
-OpenSCAD model's worked example, ported: every part, every placement check, its fit cases and
-its bill of materials.
+and carries two transceivers — a Retevis RT95 and a Xiegu G90 — face up in its deck. It has every
+part, a check on every placement, fit cases and a bill of materials.
 
 | Assembled | Closed |
 | --- | --- |
@@ -309,14 +308,13 @@ deck.
 
 ## Checks and tests
 
-`design(overrides)` builds the box from its parameters and checks every placement first, as
-the OpenSCAD model's asserts do: each cutout clear of the frame's columns, posts, seam and
-edges and of each other, each ring and mount clear of what stands round it, each lid column
-clear of the rest. A change that breaks one throws a `DesignError` naming the parameter to
-change; a check that belongs to a part (a ring's bores, a mount's slab) throws when the part is
-built.
+`design(overrides)` builds the box from its parameters and checks every placement first: each
+cutout clear of the frame's columns, posts, seam and edges and of each other, each ring and mount
+clear of what stands round it, each lid column clear of the rest. A change that breaks one throws
+a `DesignError` naming the parameter to change; a check that belongs to a part (a ring's bores, a
+mount's slab) throws when the part is built.
 
-`make -C examples/radio-go-box test` runs the OpenSCAD model's fit cases for the example:
+`make -C examples/radio-go-box test` runs the example's fit cases:
 
 | File | Checks |
 | --- | --- |

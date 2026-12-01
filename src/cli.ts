@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * The `rigframe` command: a frame's bill of materials, and every printable part
- * of it exported as STEP and STL. The counterpart of the OpenSCAD model's
- * `make bom` / `make export`, for any set of parameters.
+ * of it exported as STEP and STL, for any set of parameters.
  *
  *   rigframe bom    [--config frame.json] [--set key=value ...]
  *   rigframe export [--config frame.json] [--set key=value ...] [--out dir] [--format step,stl]

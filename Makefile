@@ -52,7 +52,7 @@ typecheck: node_modules
 test: node_modules
 	$(TEST) tests/*.test.ts
 
-## test-render: smoke, golden and OpenSCAD-parity checks for every render case
+## test-render: smoke and golden checks for every render case
 test-render: node_modules
 	$(TEST) tests/render.test.ts
 

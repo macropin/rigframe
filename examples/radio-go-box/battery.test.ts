@@ -1,8 +1,7 @@
 /**
- * The battery's fit cases, the OpenSCAD model's tests/battery.scad: the cell as it
- * sits in its tray, against everything that closes round it — the deck's lip, the
- * heads coming down through the deck, the rings under it, the strap over it and the
- * mounts beside it.
+ * The battery's fit cases: the cell as it sits in its tray, against everything that
+ * closes round it — the deck's lip, the heads coming down through the deck, the
+ * rings under it, the strap over it and the mounts beside it.
  */
 import '../../tests/kernel.js';
 

@@ -1,8 +1,7 @@
 /**
  * The tooling layer: the bill of materials counts and the printable-part set follow
- * the configured geometry, and agree with each other — the OpenSCAD model's
- * BOM_CASES and EXPORT_CASES, with this library's part names. Then the `rigframe`
- * command, end to end.
+ * the configured geometry, and agree with each other. Then the `rigframe` command,
+ * end to end.
  */
 import './kernel.js';
 

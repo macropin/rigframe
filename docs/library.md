@@ -2,8 +2,7 @@
 
 [← README](../README.md)
 
-Rigframe is a library for brepjs projects laid out like
-[gorillacart](https://github.com/macropin/gorillacart): parts as `src/<name>.brep.ts` modules that the
+Rigframe is a library for brepjs projects whose parts are `src/<name>.brep.ts` modules that the
 `brep` CLI verifies and exports. A part imports `brepjs-rigframe`, builds a frame from its own
 parameters, and takes the parts it needs — stock, or customised with geometry of its own.
 

@@ -2,9 +2,8 @@
  * Parameter validation: one place that fails loudly on impossible geometry,
  * before anything is built.
  *
- * The checks are those of the OpenSCAD model's `validate()`, in its order — the
- * most fundamental check for a given input fires first — with its messages, the
- * parameters named in camelCase. A failed check throws a `DesignError`.
+ * The checks run in order, the most fundamental for a given input first. A failed
+ * check throws a `DesignError`.
  */
 import { layoutSpecOf, type Dims, type Flags, type SettledParams } from './config.js';
 import { minPostGap, postCenters } from './layout.js';

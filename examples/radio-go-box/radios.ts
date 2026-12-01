@@ -137,8 +137,9 @@ export const vertices = (o: Outline): Point[] => o.segments.map((s) => s.from);
 
 /**
  * A polygon with its convex corners rounded to `r` and its concave ones left sharp:
- * OpenSCAD's `offset(r = r) offset(delta = -r)`. The outline keeps its size; each
- * convex corner comes out at radius `r`, as a rounded rectangle's four do.
+ * shrunk by `r` with mitred joins, then grown back by `r` with rounded ones. The
+ * outline keeps its size; each convex corner comes out at radius `r`, as a rounded
+ * rectangle's four do.
  */
 export function roundConvex(points: readonly Point[], r: number): Outline {
   if (r <= 0) return Outline.polygon(points);

@@ -1,6 +1,5 @@
 /**
- * The render cases: every part and config the suite builds, named as the OpenSCAD
- * model's RENDER_CASES are, so a case here and its OpenSCAD baseline line up.
+ * The render cases: every part and config the suite builds.
  *
  * Each builds one shape: a single part, or an assembly as a compound.
  */
@@ -72,8 +71,7 @@ export const renderCases: readonly RenderCase[] = [
     panelGrooveDepth: 3,
     ...FLUSH,
   }),
-  // Unequal bays: a tall main bay under a short shelf, panelled per bay. No OpenSCAD
-  // counterpart: there it is a manual recipe.
+  // Unequal bays: a tall main bay under a short shelf, panelled per bay.
   c('unequal_bays_assembled', 'assembled', {
     bayHeights: [110, 40],
     postFastening: 'through',
@@ -202,7 +200,7 @@ export function buildCase(rc: RenderCase): Shape3D {
     case 'joined_post':
       return frame.joinedPost();
     case 'panel': {
-      // In place, as the OpenSCAD model's part="panel" draws them.
+      // In place, each panel where it stands in the frame.
       const [first, ...rest] = frame.placePanels(0);
       if (!first) throw new Error('the config has no panel');
       return rest.length === 0 ? first.shape : compound([first, ...rest].map((p) => p.shape));

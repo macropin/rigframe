@@ -1,6 +1,6 @@
 /**
- * Boolean result handling, as in gorillacart's solid.ts: every part is one
- * valid solid, and a boolean that fragments it fails loudly.
+ * Boolean result handling: every part is one valid solid, and a boolean that
+ * fragments it fails loudly.
  */
 import {
   box,

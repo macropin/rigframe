@@ -12,10 +12,9 @@
  *   - Bottom plate: z in [0, plateThickness]. Top plate:
  *     z in [boxHeight - plateThickness, boxHeight]. Posts span the gap.
  *
- * Names follow the OpenSCAD model's parameters in camelCase. Where OpenSCAD has a
- * `*_override` that is 0 for "look it up", the field here is optional: leave it
- * unset to take the ISO figure for `boltDiameter`. A clearance that derives from
- * `baseTolerance` is optional the same way.
+ * A dimension looked up from the ISO tables is optional: leave it unset to take
+ * the figure for `boltDiameter`. A clearance that derives from `baseTolerance` is
+ * optional the same way.
  */
 import { isoNut, isoScrew } from './iso.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';

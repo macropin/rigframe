@@ -7,10 +7,8 @@ battery boxes and black-box builds.**
 
 Rigframe generates the structural skeleton of a rigid enclosure — two horizontal plates joined by
 bolted vertical posts — together with optional panels that close the frame into a box. It is a
-reimplementation of [Rigframe for OpenSCAD](https://github.com/macropin/openscad-rigframe) in
-[brepjs](https://github.com/andymai/brepjs): every feature carries over, built as exact B-rep
-geometry, and packaged as a library for brepjs projects laid out like
-[gorillacart](https://github.com/macropin/gorillacart).
+library for [brepjs](https://github.com/andymai/brepjs) projects, and every part it builds is exact
+B-rep geometry.
 
 The system is frame-first: the load-bearing structure (plates and posts) is independent of the skin
 (panels), so one set of parameters builds a bare open frame, a partly clad one, or a closed box.
@@ -24,7 +22,7 @@ The system is frame-first: the load-bearing structure (plates and posts) is inde
 - [Bill of materials and export](#bill-of-materials-and-export)
 - [Configurator](#configurator)
 - [This repository](#this-repository)
-- [From the OpenSCAD model](#from-the-openscad-model)
+- [Converting from OpenSCAD](#converting-from-openscad)
 - [Further reading](#further-reading)
 
 </details>
@@ -113,13 +111,12 @@ geometry, so a post grooved for a panel is exported grooved.
 
 ## Configurator
 
-The browser counterpart of the OpenSCAD model's Customizer, in [web/](web/): a form for every
-parameter, grouped as in [parameters.md](docs/parameters.md) and showing only those that apply; a 3D
-preview of the assembly, together or exploded; and every printable part to download as STL or
-STEP, with the bill of materials. A parameter combination that fails a check shows its message by
-the form instead of a preview. The frame is built in the browser, by this library, so nothing is
-uploaded. The parameters ride in the link, and *Save frame.json* writes them for
-`rigframe export --config`.
+A page that designs a frame in the browser, in [web/](web/): a form for every parameter, grouped as
+in [parameters.md](docs/parameters.md) and showing only those that apply; a 3D preview of the
+assembly, together or exploded; and every printable part to download as STL or STEP, with the bill
+of materials. A parameter combination that fails a check shows its message by the form instead of
+a preview. The frame is built in the browser, by this library, so nothing is uploaded. The
+parameters ride in the link, and *Save frame.json* writes them for `rigframe export --config`.
 
 ```bash
 make web
@@ -147,9 +144,8 @@ dimensions), `render` (the previews in [media/](media/)), `bom` and `export` for
 the [examples](examples/) and the [configurator](#configurator). See
 [development.md](docs/development.md).
 
-The test suite carries over the OpenSCAD model's layers — smoke, golden, assert, fit and tooling —
-and adds parity: every render case agrees with the OpenSCAD model's own baseline to within its
-faceting error.
+The test suite runs in layers — render, validate, layout, fit, tooling and web — each described in
+[development.md](docs/development.md#tests).
 
 | Path | Contents |
 | --- | --- |
@@ -158,25 +154,21 @@ faceting error.
 | `tests/` | The test suite and its baselines |
 | `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts), a [custom deck](examples/custom-deck/) and the [radio go box](examples/radio-go-box/) |
 | `web/` | The [configurator](#configurator) |
-| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [development](docs/development.md) |
+| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [converting from OpenSCAD](docs/converting.md), [development](docs/development.md) |
 
-## From the OpenSCAD model
+## Converting from OpenSCAD
 
-- **Parameters** are the same names in camelCase (`box_width` → `boxWidth`). A `*_override` that is
-  0 for "look it up" is an optional parameter left unset. [parameters.md](docs/parameters.md) maps
-  every one.
-- **Parts** are methods rather than a `part` switch: `part="nut_plate"` is `frame.plate('top')`, and
-  `plate_index` is the second argument.
-- **Geometry is exact**: arcs are arcs, not `$fn = 64` facets, so volumes and fits are exact.
-- **New**: unequal bays (`bayHeights`), plates of another footprint (`plateSpec(role, index,
-  footprint)`), screw lengths in the bill of materials, and an export of every distinct printed
-  part with its grooves.
+A project built on [Rigframe for OpenSCAD](https://github.com/macropin/openscad-rigframe) converts
+one for one: the parameters are the same names in camelCase (`box_width` → `boxWidth`), and each
+value of the `part` switch is a method on the frame (`part="nut_plate"` → `frame.plate('top')`).
+[converting.md](docs/converting.md) maps every parameter, part and module.
 
 ## Further reading
 
 - [docs/features.md](docs/features.md) — each feature, with its parameters and renders.
 - [docs/library.md](docs/library.md) — the API, custom parts, recipes.
 - [docs/parameters.md](docs/parameters.md) — every parameter and its default.
+- [docs/converting.md](docs/converting.md) — converting a project from Rigframe for OpenSCAD.
 - [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
 - [examples/README.md](examples/README.md) — Rigframe used as a library.
 - [LICENSE](LICENSE) — BSD 3-Clause.

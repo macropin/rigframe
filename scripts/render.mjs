@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Renders each model's preview into media/<name>.png, its parts coloured by kind:
 // plates grey, posts steel blue, panels tan, a bolt-on part shown fitted tomato and
-// what it holds dim grey — the colours the OpenSCAD model draws them in.
+// what it holds dim grey.
 //
 //   node --import ./scripts/ts-hooks.mjs scripts/render.mjs [model | path/to/x.brep.ts ...]
 //
@@ -35,8 +35,7 @@ const VIEWPORT = { width: 1800, height: 1400 };
 /** The preview's largest size: it is scaled to fit inside this box. */
 const FIT = '1000x800';
 const BACKDROP = '#06060c';
-// `mount` is a bolt-on part shown fitted, and `cell` what it holds, in the OpenSCAD model's
-// Tomato and DimGray.
+// `mount` is a bolt-on part shown fitted, and `cell` what it holds.
 const COLOURS = { plate: '#d6d6d6', post: '#4682b4', panel: '#deb887', mount: '#ff6347', cell: '#696969', part: '#b8b8b8' };
 /** The default view: from the front right, above. */
 const VIEW = [0.78, -1.3, 0.95];

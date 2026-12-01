@@ -22,7 +22,7 @@ import {
 
 const BASE = { width: 240, depth: 165, inset: 6, postSize: 22 } as const;
 
-/** The layout.scad fixture: count, inside the footprint, no overlap. */
+/** A layout's invariants: count, inside the footprint, no overlap. */
 function checkLayout(spec: LayoutSpec) {
   const centers = postCenters(spec);
   const nW = spec.postsAlongWidth ?? 0;

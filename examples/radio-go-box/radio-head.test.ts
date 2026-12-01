@@ -1,6 +1,6 @@
 /**
- * The radio heads' fit cases, the OpenSCAD model's tests/radio_head.scad: each head's
- * cuts in a coupon of the deck, against the screws, the ring and the head they take.
+ * The radio heads' fit cases: each head's cuts in a coupon of the deck, against the
+ * screws, the ring and the head they take.
  * Every case builds the real geometry from the go box's own builders.
  */
 import '../../tests/kernel.js';

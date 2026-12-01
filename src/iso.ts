@@ -4,8 +4,7 @@
  * Rigframe sizes every fastener feature from the bolt's nominal diameter: the
  * tapping drill (nominal less the ISO 261 coarse pitch), the ISO 4762 socket cap
  * head the counterbore is cut for, and the ISO 4032 hex nut the nut pocket and the
- * joiner hex cut are cut for. These are the same figures BOSL2's `screw_info()` /
- * `nut_info()` give the OpenSCAD model.
+ * joiner hex cut are cut for.
  *
  * Units: millimetres.
  */
