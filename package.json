@@ -4,6 +4,10 @@
   "type": "module",
   "description": "Rigframe for brepjs: a parametric frame library for 3D-printed enclosures — plates, bolted posts and wall panels",
   "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/macropin/rigframe.git"
+  },
   "engines": {
     "node": ">=24"
   },

@@ -32,7 +32,7 @@ The system is frame-first: the load-bearing structure (plates and posts) is inde
 In a brepjs project:
 
 ```bash
-npm install github:macropin/brepjs-rigframe brepjs occt-wasm
+npm install github:macropin/rigframe brepjs occt-wasm
 ```
 
 A part module the `brep` CLI verifies and exports:

@@ -26,7 +26,7 @@ parameters, and takes the parts it needs — stock, or customised with geometry 
 ## Install
 
 ```bash
-npm install github:macropin/brepjs-rigframe brepjs occt-wasm
+npm install github:macropin/rigframe brepjs occt-wasm
 ```
 
 `brepjs` is a peer dependency: the library uses your project's copy, so the kernel your project
