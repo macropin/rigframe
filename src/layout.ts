@@ -384,6 +384,31 @@ export function wallPanelBodyRects(spec: LayoutSpec, panel: PanelSpec): Rect[] {
   ];
 }
 
+/**
+ * The lip recesses of `panelLip`: at each end of a wall panel's groove, where it seats
+ * in a post, a square of side `size` at the groove's floor, opening off the groove
+ * toward the inside of the box. Two per groove, the lower end first, in the order of
+ * `rects` (`wallPanelRects`). `width` and `depth` are the box's.
+ */
+export function wallLipRects(rects: readonly Rect[], size: number, width: number, depth: number): Rect[] {
+  return rects.flatMap((g): Rect[] => {
+    if (g[2] - g[0] >= g[3] - g[1]) {
+      const front = g[1] < depth - g[3];
+      const [y0, y1] = front ? [g[3], g[3] + size] : [g[1] - size, g[1]];
+      return [
+        [g[0], y0, g[0] + size, y1],
+        [g[2] - size, y0, g[2], y1],
+      ];
+    }
+    const left = g[0] < width - g[2];
+    const [x0, x1] = left ? [g[2], g[2] + size] : [g[0] - size, g[0]];
+    return [
+      [x0, g[1], x1, g[1] + size],
+      [x0, g[3] - size, x1, g[3]],
+    ];
+  });
+}
+
 /** How a bay's panels are sized: their groove, its fit clearance, and the bay. */
 export interface BaySpec {
   readonly grooveWidth: number;
@@ -415,6 +440,34 @@ export function panelBoxes(grooves: readonly Rect[], bay: BaySpec): PanelBox[] {
       size: alongX ? [run, thick, h] : [thick, run, h],
       alongX,
     };
+  });
+}
+
+/**
+ * The lips for `wallLipRects`, each sized to its recess with the clearance on every
+ * side: `clearance` off the groove's floor and short of the shoulder along the groove,
+ * and standing off the panel's inner face — itself `clearance` off the groove's wall —
+ * the recess's full size, so `clearance` short of its far wall. A lip spans only the
+ * open bay between the plates, `clearance` short top and bottom, as a flush body does.
+ * `groove` is the groove rect each recess opens off (`wallPanelRects`).
+ */
+export function lipBoxes(
+  recesses: readonly Rect[],
+  grooves: readonly Rect[],
+  bay: Omit<BaySpec, 'grooveWidth' | 'grooveDepth'>,
+): PanelBox[] {
+  const c = bay.clearance;
+  const h = bay.bayHeight - 2 * bay.plateThickness - 2 * c;
+  const cz = bay.bayHeight / 2;
+  return recesses.map((r, i) => {
+    const g = grooves[Math.floor(i / 2)]!;
+    const alongX = g[2] - g[0] >= g[3] - g[1];
+    // Across the groove, moved back toward it by the clearance; along it, in from both ends.
+    const back = alongX ? (r[1] > g[1] ? -c : c) : r[0] > g[0] ? -c : c;
+    const [x0, x1, y0, y1] = alongX
+      ? [r[0] + c, r[2] - c, r[1] + back, r[3] + back]
+      : [r[0] + back, r[2] + back, r[1] + c, r[3] - c];
+    return { centre: [(x0 + x1) / 2, (y0 + y1) / 2, cz], size: [x1 - x0, y1 - y0, h], alongX };
   });
 }
 

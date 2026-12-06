@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 import { getBounds } from 'brepjs';
 
-import { bom, printableParts, rigframe, type RigframeParams } from '../src/index.js';
+import { bom, boxBetween, printableParts, rigframe, type RigframeParams } from '../src/index.js';
+import { shared } from './metrics.js';
 
 const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
 const GRID: Partial<RigframeParams> = { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] };
@@ -133,6 +134,8 @@ describe('printable parts', () => {
       { ...WALLS, postsAlongWidth: 1, postsAlongDepth: 1, showPanels: true },
       { plate: 2, 'corner-post': 4, post: 4, 'panel-a': 4, 'panel-b': 4 },
     ],
+    // Front and back panels are one part turned round, as are the sides, lips and all.
+    ['locked walls', { ...WALLS, panelLip: true, showPanels: true }, { plate: 2, 'corner-post': 4, 'panel-a': 2, 'panel-b': 2 }],
   ];
   for (const [name, params, expected] of cases) {
     test(name, () => {
@@ -149,6 +152,16 @@ describe('printable parts', () => {
       for (const p of parts) assert.ok(Math.abs(getBounds(p.shape).zMin) < 1e-6, `${p.name} stands on z = 0`);
     });
   }
+
+  test('a locked panel prints on its outer face, its lips up', () => {
+    for (const part of printableParts(rigframe({ ...WALLS, panelLip: true })).filter((p) => p.kind === 'panel')) {
+      const b = getBounds(part.shape);
+      // Its whole outline in plan on the bed, not only its lips.
+      const layer = boxBetween(b.xMin - 1, b.yMin - 1, 0, b.xMax + 1, b.yMax + 1, 0.1);
+      const area = (b.xMax - b.xMin) * (b.yMax - b.yMin);
+      assert.ok(Math.abs(shared(part.shape, layer) - area * 0.1) < 1e-6 * area, `${part.name} lies on its outer face`);
+    }
+  });
 });
 
 describe('the rigframe command', () => {

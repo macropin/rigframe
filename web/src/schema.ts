@@ -39,14 +39,14 @@ export interface NumberField extends Base {
   readonly derived?: (c: Context) => number | undefined;
 }
 
-/** An optional dimension: left unset, it takes the ISO figure or `baseTolerance`. */
+/** An optional dimension: left unset, it takes the ISO figure, `baseTolerance`, or half `panelGrooveDepth`. */
 export interface AutoField extends Base {
   readonly kind: 'auto';
   readonly min: number;
   readonly max: number;
   readonly step: number;
   /** Where an unset value comes from. */
-  readonly from: 'iso' | 'base';
+  readonly from: 'iso' | 'base' | 'groove';
 }
 
 /** A feature switched on or off. */
@@ -590,6 +590,24 @@ export const groups: readonly Group[] = [
         label: 'Flush panels',
         help: 'Thicken each panel so its outer face sits flush with the plate edge.',
         applies: panelled,
+      },
+      {
+        kind: 'toggle',
+        name: 'panelLip',
+        label: 'Lock panels into the posts',
+        help: "An L-shaped groove in every post, and a lip down each panel end that drops into it, so a panel can't pull out of its grooves along its length. Not with flush panels.",
+        applies: (c) => panelled(c) && !c.values.panelFlush,
+      },
+      {
+        kind: 'auto',
+        name: 'panelLipSize',
+        label: 'Lip size',
+        from: 'groove',
+        min: 0.5,
+        max: 7.5,
+        step: 0.1,
+        help: 'The lip recess, square: how far along the groove from its floor, and how far off it toward the inside.',
+        applies: (c) => panelled(c) && !c.values.panelFlush && c.values.panelLip,
       },
     ],
   },

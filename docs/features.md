@@ -190,9 +190,21 @@ is sized from its groove — `panelGrooveWidth` less twice `panelGrooveClearance
 clearance at every edge — so a panel and its groove can't disagree. `panelFlush` thickens each
 panel so its outer face sits flush with the plate edge; the posts and plates are unchanged.
 
+`panelLip` locks each panel into its posts. Every post groove is L-shaped: at its floor, a recess
+`panelLipSize` square opens off it toward the inside of the box, and the rest of the groove's depth
+is a shoulder in front of the recess. Each panel carries a lip down each end, standing off its inner
+face, sized to the recess with the clearance all round, and spanning the bay between the plates.
+The panel slides down into its posts' grooves, its lips into the recesses, and the shoulders then
+stop it pulling out along its length. A locked panel prints on its outer face, its lips up; the
+plates are unchanged.
+
 | Partly clad, the front open | Fully enclosed | Exploded, showing the post grooves |
 | --- | --- | --- |
 | ![Intermediate posts on every edge, panels on the left, right and back](../media/edge-panels.png) | ![A panel on every edge, seated in the posts and plates](../media/flush-enclosed.png) | ![The enclosure exploded without its panels, the grooves cut in the posts](../media/flush-exploded.png) |
+
+| Locked panels, close up |
+| --- |
+| ![A corner post seen from above with the ends of two panels: each groove in the post is L-shaped, and each panel's lip sits in the recess at the groove's floor, behind a shoulder](../media/locked-panels.png) |
 
 ## Validation
 

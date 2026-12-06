@@ -11,7 +11,7 @@
  */
 import { getBounds, measureArea, measureVolume, rotate, translate, unwrap, type ValidSolid } from 'brepjs';
 
-import type { PlateRole, Rigframe } from './frame.js';
+import type { BayPanel, PlateRole, Rigframe } from './frame.js';
 import type { Placement } from './layout.js';
 import { cornerAngle } from './profiles.js';
 
@@ -255,9 +255,9 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
     });
   }
 
-  // Panels: every bay's, each laid flat on the face that was outermost.
+  // Panels: every bay's, each laid flat on a broad face, its lips up.
   const flat = frame.dims.bayHeights.flatMap((_, level) =>
-    frame.bayPanels(level).map((bp) => ({ bp, shape: layFlat(frame.panelPart(bp), bp.tongue.alongX) })),
+    frame.bayPanels(level).map((bp) => ({ bp, shape: layFlat(frame.panelPart(bp), bp, p.boxWidth, p.boxDepth) })),
   );
   const panels = group(flat, (item) => item.shape);
   panels.forEach((g, i) => {
@@ -271,10 +271,17 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
   return parts;
 }
 
-/** A panel turned to lie on its broad face, which was across Y (a front or back panel) or X. */
-function layFlat(panel: ValidSolid, alongX: boolean): ValidSolid {
+/**
+ * A panel turned to lie on its broad face, which was across Y (a front or back panel) or
+ * X. One with lips lies on its outer face, so its lips, on the inner one, stand up off
+ * the bed: turned the other way for a back or a left panel, whose inside is -Y or +X.
+ */
+function layFlat(panel: ValidSolid, bp: BayPanel, width: number, depth: number): ValidSolid {
+  const { alongX, centre } = bp.tongue;
+  const flip = (bp.lips?.length ?? 0) > 0 && (alongX ? centre[1] > depth / 2 : centre[0] < width / 2);
+  const angle = flip ? -90 : 90;
   const turned = alongX
-    ? rotate(panel, 90, { at: [0, 0, 0], axis: [1, 0, 0] })
-    : rotate(panel, 90, { at: [0, 0, 0], axis: [0, 1, 0] });
+    ? rotate(panel, angle, { at: [0, 0, 0], axis: [1, 0, 0] })
+    : rotate(panel, angle, { at: [0, 0, 0], axis: [0, 1, 0] });
   return onBed(turned);
 }

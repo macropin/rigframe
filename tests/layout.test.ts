@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  lipBoxes,
   minPostGap,
   placementBores,
   plateRegions,
@@ -15,6 +16,7 @@ import {
   postPlacements,
   splitXCoords,
   splitYCoords,
+  wallLipRects,
   wallPanelBodyRects,
   wallPanelRects,
   type LayoutSpec,
@@ -180,5 +182,39 @@ describe('wall panels', () => {
 
   test('a flush body spans post face to post face, from the edge', () => {
     assert.deepEqual(wallPanelBodyRects(spec, panel), [[22, 0, 218, 5]]);
+  });
+
+  test('a lip recess at each end of every groove, at its floor, opening toward the inside', () => {
+    const grooves = wallPanelRects(spec, { ...panel, back: true, left: true, right: true });
+    assert.deepEqual(wallLipRects(grooves, 2, 240, 165), [
+      // Front, the groove [18, 2, 222, 5]: its floors at 18 and 222, the inside beyond y = 5.
+      [18, 5, 20, 7],
+      [220, 5, 222, 7],
+      // Back, [18, 160, 222, 163]; left, [2, 18, 5, 147]; right, [235, 18, 238, 147].
+      [18, 158, 20, 160],
+      [220, 158, 222, 160],
+      [5, 18, 7, 20],
+      [5, 145, 7, 147],
+      [233, 18, 235, 20],
+      [233, 145, 235, 147],
+    ]);
+  });
+
+  test("a lip is its recess less the clearance, off the panel's inner face, between the plates", () => {
+    const near = (a: readonly number[], b: readonly number[]) =>
+      a.forEach((v, i) => assert.ok(Math.abs(v - b[i]!) < 1e-9, `${a} ≈ ${b}`));
+    const grooves = wallPanelRects(spec, { ...panel, back: true });
+    const [front, , back] = lipBoxes(wallLipRects(grooves, 2, 240, 165), grooves, {
+      clearance: 0.2,
+      plateThickness: 8,
+      bayHeight: 170,
+    });
+    // Along, 18.2 to 19.8; across, from the tongue's inner face at 4.8 to 6.8, 0.2 short of
+    // the recess's far wall; up, 8.2 to 161.8.
+    near(front!.centre, [19, 5.8, 85]);
+    near(front!.size, [1.6, 2, 153.6]);
+    // At the back the inside is toward -y: from 160.2 down to 158.2.
+    near(back!.centre, [19, 159.2, 85]);
+    near(back!.size, [1.6, 2, 153.6]);
   });
 });

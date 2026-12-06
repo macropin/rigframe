@@ -65,7 +65,7 @@ built. Nothing is built until a part is asked for, and each part is built once p
 | `fastenerCenters` | Every fastening column, `[x, y]` |
 | `placements` | Every post part and where it stands, a joined pair as one |
 | `regions` | The sub-plate grid, `[x0, y0, x1, y1]` each |
-| `wallRects`, `wallBodyRects` | The wall panels' footprints, and their flush bodies |
+| `wallRects`, `wallBodyRects`, `wallLipRects` | The wall panels' footprints, their flush bodies, and the lip recesses at their ends |
 | `plateZ(i)`, `tierZ(k)` | Where plate `i` and post tier `k` stand |
 
 ## Parts
@@ -79,7 +79,7 @@ Each part is a brepjs `ValidSolid`, built as it prints.
 | `thinPost(h?)` | A thin blade post, as on a front or back edge |
 | `joinedPost(h?)` | The part a joined split pair becomes |
 | `placedPost(placement, h?)` | The post a placement stands, in plate coordinates, the panel grooves cut into it |
-| `bayPanels(level?)`, `panelPart(panel)` | A bay's panels, and one panel built centred on the origin |
+| `bayPanels(level?)`, `panelPart(panel)` | A bay's panels, and one panel built centred on the origin, its flush body or lips fused on |
 
 `h` is a clear bay height, defaulting to the frame's own: pass another to stand the same posts in
 a second frame of the same layout (a lid, say).
@@ -202,7 +202,7 @@ the builders below with `frame.bore` for its column, so it is bored as the frame
 
 The layout functions are pure arithmetic and take the same `LayoutSpec` (`frame.layout`):
 `postLayout`, `postPlacements`, `postCenters`, `splitXCoords`, `splitYCoords`, `plateRegions`,
-`wallPanelRects`, `wallPanelBodyRects`, `panelBoxes`, `wallBodyBoxes`, and the region filters
+`wallPanelRects`, `wallPanelBodyRects`, `wallLipRects`, `panelBoxes`, `wallBodyBoxes`, `lipBoxes`, and the region filters
 `centersInRect` and `rectsInRect`. They are the single source of truth for positions: place your own
 cutouts against them, and check them clear, rather than measuring.
 

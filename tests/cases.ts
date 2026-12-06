@@ -122,6 +122,9 @@ export const renderCases: readonly RenderCase[] = [
   c('panel', 'panel', { panelSeatsInPosts: true, grooveFront: true }),
   c('flush_thick_plate', 'plate', { panelFlush: true, ...FLUSH }),
   c('flush_thick_assembled', 'assembled', { showPanels: true, panelFlush: true, ...FLUSH }),
+  // Locked panels: an L-shaped groove in every post, a lip down each panel end.
+  c('lip_panel', 'panel', { panelSeatsInPosts: true, grooveFront: true, panelLip: true }),
+  c('lip_enclosed_assembled', 'assembled', { showPanels: true, panelLip: true, postsAlongWidth: 1, ...FLUSH }),
   // Plate splits.
   c('split_assembled', 'assembled', SPLIT),
   c('split_plate_a', 'plate', SPLIT, 0),

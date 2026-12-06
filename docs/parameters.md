@@ -125,6 +125,8 @@ The ISO tables cover M1.6 to M24 ([`src/iso.ts`](../src/iso.ts)). Any other size
 | `panelGrooveClearance` | *base* | Fit clearance between panel and groove, per side. |
 | `panelCover` | 2 | Post and plate material left outboard of a wall panel. |
 | `panelFlush` | `false` | Thicken each panel so its outer face sits flush with the plate edge. |
+| `panelLip` | `false` | Lock each panel into its posts: every post groove is L-shaped, a recess at its floor opening off it toward the inside of the box, and each panel carries a lip down each end, standing off its inner face, that drops into the recess. Slid down into place, a panel can't pull out of its grooves along its length. Not with `panelFlush`. |
+| `panelLipSize` | *half `panelGrooveDepth`* | The lip recess, square: how far along the groove from its floor, and how far off it toward the inside. The rest of the groove's depth is the shoulder that catches the lip. |
 
 ## Plate splits
 

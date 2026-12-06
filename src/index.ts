@@ -31,6 +31,7 @@ export { validate } from './validate.js';
 export { Outline, type Bounds2D, type Point, type Segment } from './outline.js';
 export {
   centersInRect,
+  lipBoxes,
   minPostGap,
   panelBoxes,
   placementBores,
@@ -42,6 +43,7 @@ export {
   splitXCoords,
   splitYCoords,
   wallBodyBoxes,
+  wallLipRects,
   wallPanelBodyRects,
   wallPanelRects,
   type BaySpec,

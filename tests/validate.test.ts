@@ -254,6 +254,20 @@ const cases: readonly Case[] = [
   ],
   ['flush_thick_ok', { panelSeatsInPosts: true, panelFlush: true, grooveFront: true, showPanels: true }],
   ['flush_without_seats', { panelFlush: true }, 'panelFlush requires panelSeatsInPosts'],
+  // Locked panels.
+  ['lip_ok', { panelSeatsInPosts: true, grooveFront: true, showPanels: true, panelLip: true }],
+  ['lip_without_seats', { panelLip: true }, 'panelLip requires panelSeatsInPosts'],
+  ['lip_flush', { panelSeatsInPosts: true, grooveFront: true, panelLip: true, panelFlush: true }, 'panelLip does not support panelFlush'],
+  ['lip_no_length', { panelSeatsInPosts: true, panelLip: true, panelLipSize: 0.4 }, 'panelLipSize must exceed twice panelGrooveClearance'],
+  ['lip_no_shoulder', { panelSeatsInPosts: true, panelLip: true, panelLipSize: 4 }, 'panelLipSize must exceed twice panelGrooveClearance'],
+  ['lip_past_post_centre', { panelSeatsInPosts: true, panelLip: true, panelLipSize: 3.5, panelCover: 4 }, 'panelCover + panelGrooveWidth + panelLipSize must fit'],
+  // The shoulder reaches 2 + 3 + 3.5 in from the corner post's face, the chamfer's line 20 + 20 - c.
+  ['lip_beside_corner_chamfer_ok', { panelSeatsInPosts: true, panelLip: true, panelLipSize: 3.5, cornerInnerChamfer: 11.5 }],
+  [
+    'lip_through_corner_chamfer',
+    { panelSeatsInPosts: true, panelLip: true, panelLipSize: 3.5, cornerInnerChamfer: 13 },
+    "would break out through the corner post's inner chamfer",
+  ],
   // Plate splits.
   ['split_ok', SPLIT],
   ['split_depth_ok', { postsAlongDepth: 1, splitDepths: [1] }],

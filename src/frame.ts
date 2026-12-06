@@ -40,6 +40,7 @@ import {
 import { roundHole, type BoreSpec, type Recess } from './fasteners.js';
 import {
   centersInRect,
+  lipBoxes,
   panelBoxes,
   placementBores,
   plateRegions,
@@ -49,6 +50,7 @@ import {
   splitXCoords,
   splitYCoords,
   wallBodyBoxes,
+  wallLipRects,
   wallPanelBodyRects,
   wallPanelRects,
   type LayoutSpec,
@@ -114,6 +116,8 @@ export interface BayPanel {
   readonly tongue: PanelBox;
   /** With `panelFlush`, the flange that brings its outer face flush with the edge. */
   readonly body?: PanelBox | undefined;
+  /** With `panelLip`, the lip down each end that drops into its post's lip recess. */
+  readonly lips?: readonly PanelBox[] | undefined;
 }
 
 /** The frame built from a set of parameters. See `rigframe`. */
@@ -134,6 +138,8 @@ export interface Rigframe {
   readonly wallRects: readonly Rect[];
   /** With `panelFlush`, each panel's flush body, in `wallRects` order. */
   readonly wallBodyRects: readonly Rect[];
+  /** With `panelLip`, the lip recess at each end of each panel's groove, two per `wallRects` entry. */
+  readonly wallLipRects: readonly Rect[];
   /** The bore every post column is cut with. */
   readonly bore: BoreSpec;
 
@@ -230,6 +236,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
   const regions = plateRegions(layout);
   const wallRects = p.panelSeatsInPosts ? wallPanelRects(layout, panelSpec) : [];
   const wallBodyRects = p.panelSeatsInPosts && p.panelFlush ? wallPanelBodyRects(layout, panelSpec) : [];
+  const lipRects = p.panelSeatsInPosts && p.panelLip ? wallLipRects(wallRects, p.panelLipSize, p.boxWidth, p.boxDepth) : [];
   const bore: BoreSpec = {
     diameter: d.postBoreD,
     depth: p.boltEngagement,
@@ -422,12 +429,13 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
   function placedPost(pl: Placement, h = d.postHeight): ValidSolid {
     const standing = standingPost(pl, h);
     if (!p.panelSeatsInPosts || wallRects.length === 0) return standing;
-    // Each wall panel's footprint cuts the full groove it seats in, full height.
+    // Each wall panel's footprint cuts the full groove it seats in, full height, and the
+    // lip recess at its floor.
     const { cornerProfile } = shapeOf(pl);
     const z0 = -postBaseExtension(cornerProfile) - 1;
     const z1 = z0 + postPartHeight(cornerProfile, h) + 2;
     const b = getBounds(standing);
-    const tools = wallRects
+    const tools = [...wallRects, ...lipRects]
       .filter((g) => g[0] < b.xMax && g[2] > b.xMin && g[1] < b.yMax && g[3] > b.yMin)
       .map((g) => boxBetween(g[0], g[1], z0, g[2], g[3], z1));
     return cutTools(standing, tools);
@@ -449,16 +457,26 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
       p.boxWidth,
       p.boxDepth,
     );
-    // wallRects and wallBodyRects run edge by edge, gap by gap, in the same order.
-    return tongues.map((tongue, i) => ({ tongue, body: bodies[i] }));
+    const lips = lipBoxes(lipRects, wallRects, {
+      clearance: p.panelGrooveClearance,
+      plateThickness: p.plateThickness,
+      bayHeight: span,
+    });
+    // wallRects, wallBodyRects and lipRects run edge by edge, gap by gap, in the same order.
+    return tongues.map((tongue, i) => ({
+      tongue,
+      body: bodies[i],
+      lips: lips.length > 0 ? lips.slice(2 * i, 2 * i + 2) : undefined,
+    }));
   }
 
   function panelPart(bp: BayPanel): ValidSolid {
     const [cx, cy, cz] = bp.tongue.centre;
     const tongue = panel(bp.tongue.size);
-    if (!bp.body) return tongue;
-    const [bx, by, bz] = bp.body.centre;
-    return fuseSolids([tongue, translate(panel(bp.body.size), [bx - cx, by - cy, bz - cz])]);
+    const extras = [bp.body, ...(bp.lips ?? [])].filter((x): x is PanelBox => x !== undefined);
+    if (extras.length === 0) return tongue;
+    const moved = extras.map((x) => translate(panel(x.size), [x.centre[0] - cx, x.centre[1] - cy, x.centre[2] - cz]));
+    return fuseSolids([tongue, ...moved]);
   }
 
   function placePosts(z: number, h = d.postHeight, tier = 0): PlacedPart[] {
@@ -542,6 +560,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     regions,
     wallRects,
     wallBodyRects,
+    wallLipRects: lipRects,
     bore,
     plateZ,
     tierZ,

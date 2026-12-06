@@ -195,6 +195,19 @@ export interface RigframeParams {
   readonly panelCover: number;
   /** Thicken each panel so its outer face sits flush with the plate edge. */
   readonly panelFlush: boolean;
+  /**
+   * Lock each panel into its posts: every post groove is L-shaped, a recess at its
+   * floor opening off it toward the inside of the box, and each panel carries a lip
+   * down each end, standing off its inner face, that drops into the recess. Slid
+   * down into place, a panel can't pull out of its grooves along its length.
+   */
+  readonly panelLip: boolean;
+  /**
+   * The lip recess, square: how far along the groove from its floor, and how far off
+   * it toward the inside. The rest of the groove's depth is the shoulder that catches
+   * the lip. Default half `panelGrooveDepth`.
+   */
+  readonly panelLipSize?: number | undefined;
 
   // --- Plate splits --------------------------------------------------------
   /**
@@ -262,6 +275,7 @@ export const defaults: RigframeParams = {
   panelGrooveDepth: 4,
   panelCover: 2,
   panelFlush: false,
+  panelLip: false,
   splitWidths: [],
   splitDepths: [],
   splitPostsJoined: false,
@@ -374,6 +388,7 @@ export function settle(params: RigframeParams): SettledParams {
     joinerAcrossFlats: p.joinerAcrossFlats ?? nut!.acrossFlats,
     joinerClearance: p.joinerClearance ?? p.baseTolerance,
     panelGrooveClearance: p.panelGrooveClearance ?? p.baseTolerance,
+    panelLipSize: p.panelLipSize ?? p.panelGrooveDepth / 2,
   };
 }
 

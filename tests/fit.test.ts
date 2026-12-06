@@ -111,6 +111,52 @@ describe('wall panels', () => {
     near(getBounds(panel!.shape).yMin, 0);
   });
 
+  describe('locked panels (panelLip)', () => {
+    const lipParams: Partial<RigframeParams> = { ...panelParams, panelLip: true };
+    // The recess: half the groove depth along it from its floor, and off it toward the inside.
+    const L = 2;
+    const lipH = 170 - 2 * 8 - 2 * clr;
+    /** The corner post at the origin, where it stands. */
+    const cornerPost = (frame: ReturnType<typeof rigframe>) =>
+      frame.placePosts(frame.tierZ(0)).find((post) => getBounds(post.shape).xMax < 30 && getBounds(post.shape).yMax < 30)!;
+
+    test('a lip down each end, its recess less the clearance', () => {
+      const [bay] = rigframe(lipParams).bayPanels();
+      const panel = rigframe(lipParams).panelPart(bay!);
+      nearAll(size(panel), [run, thick + L, height]);
+      near(vol(panel), run * thick * height + 2 * (L - 2 * clr) * L * lipH);
+    });
+
+    test('seats with clearance, each lip in its recess, clear of the posts and plates', () => {
+      const frame = rigframe(lipParams);
+      const [panel] = frame.placePanels(0);
+      for (const part of [...frame.placePlates(0), ...frame.placePosts(frame.tierZ(0))]) {
+        empty(shared(panel!.shape, part.shape), `locked panel ∩ ${part.name}`);
+      }
+    });
+
+    test('every post groove is L-shaped: the recess at its floor, the shoulder in front of it', () => {
+      const post = cornerPost(rigframe(lipParams)).shape;
+      // The groove [18, 2, 22, 5] in the post at [0, 22]: its recess [18, 5, 20, 7] and the
+      // shoulder [20, 5, 22, 7] between the recess and the post's face.
+      empty(shared(post, boxBetween(18, 5, 20, 20, 7, 150)), 'the post in its lip recess');
+      near(shared(post, boxBetween(20, 5, 20, 22, 7, 150)), 2 * 2 * 130);
+    });
+
+    test('the shoulder catches the lip: pulled along its length, the panel meets it; a plain one slides free', () => {
+      for (const lip of [true, false]) {
+        const frame = rigframe({ ...panelParams, panelLip: lip });
+        const [panel] = frame.placePanels(0);
+        const post = cornerPost(frame).shape;
+        const pulled = (dx: number) => shared(translate(panel!.shape, [dx, 0, 0]), post);
+        // Inside the lip's clearance, then past it but well short of leaving the groove.
+        empty(pulled(clr / 2), 'the panel pulled inside its clearance');
+        if (lip) assert.ok(pulled(1) > EMPTY, 'the lip pulled past the shoulder');
+        else empty(pulled(1), 'a plain panel pulled along its groove');
+      }
+    });
+  });
+
   test('unequal bays: the panels of each bay seat in that bay', () => {
     const frame = rigframe({ ...panelParams, postFastening: 'through', bayHeights: [110, 40], panelGrooveDepth: 3 });
     const panels = frame.placePanels(0);

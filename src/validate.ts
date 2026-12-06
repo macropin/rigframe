@@ -244,6 +244,25 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     'panelGrooveWidth must exceed twice the clearance (panel would have no thickness)',
   );
   check(!p.panelFlush || p.panelSeatsInPosts, 'panelFlush requires panelSeatsInPosts');
+  check(!p.panelLip || p.panelSeatsInPosts, 'panelLip requires panelSeatsInPosts');
+  check(
+    !p.panelLip || !p.panelFlush,
+    'panelLip does not support panelFlush: the lips and the flush body would leave a panel no flat face to print on',
+  );
+  check(
+    !p.panelLip || (p.panelLipSize > 2 * p.panelGrooveClearance && p.panelLipSize < p.panelGrooveDepth),
+    'panelLipSize must exceed twice panelGrooveClearance (the lip would have no length) and be less than panelGrooveDepth (leaving a shoulder to catch the lip)',
+  );
+  check(
+    !p.panelLip || p.panelCover + p.panelGrooveWidth + p.panelLipSize <= p.postSize / 2,
+    'panelCover + panelGrooveWidth + panelLipSize must fit within half the post (the lip recess must clear the post centre / bolt)',
+  );
+  // The shoulder beside a corner post's groove reaches furthest toward its inner chamfer,
+  // whose plan line is x + y = 2*postSize - cornerInnerChamfer.
+  check(
+    !p.panelLip || p.panelCover + p.panelGrooveWidth + p.panelLipSize + p.cornerInnerChamfer <= p.postSize,
+    "the lip recess and its shoulder would break out through the corner post's inner chamfer (need panelCover + panelGrooveWidth + panelLipSize + cornerInnerChamfer <= postSize)",
+  );
   // A middle plate carries grooves on both faces, so they must not meet through it.
   check(
     p.levels === 1 || !f.hasGroove || 2 * p.panelGrooveDepth < p.plateThickness,

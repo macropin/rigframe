@@ -88,7 +88,7 @@ renders.
   one part.
 - **Bridging** of the unsupported roof of every recess that prints face down.
 - **Wall panels** seated in full grooves in the posts and plates, sized from the groove, optionally
-  flush with the edge.
+  flush with the edge, or locked into the posts by a lip at each end.
 - **Validation** that fails loudly, naming the parameter, before anything is built.
 - **A bill of materials and per-part export**, computed from the same layout as the geometry.
 

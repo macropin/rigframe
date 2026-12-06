@@ -632,7 +632,11 @@ function numberControl(field: NumberField): Control {
   };
 }
 
-/** A number box that may be left empty, for the ISO figure or the base tolerance. */
+/** What an empty optional field takes, in its help and in its tag. */
+const AUTO_SOURCE: Record<AutoField['from'], string> = { iso: 'auto', base: 'the base tolerance', groove: 'half the groove depth' };
+const AUTO_TAG: Record<AutoField['from'], string> = { iso: 'auto · ISO', base: 'auto · base', groove: 'auto · ½ groove' };
+
+/** A number box that may be left empty, for the ISO figure, the base tolerance or half the groove depth. */
 function autoControl(field: AutoField): Control {
   const id = `param-${field.name}`;
   const row = fieldRow(field, id, 'auto');
@@ -647,7 +651,7 @@ function autoControl(field: AutoField): Control {
   number.min = String(field.min);
   number.max = String(field.max);
   number.step = String(field.step);
-  const source = field.from === 'iso' ? 'auto' : 'the base tolerance';
+  const source = AUTO_SOURCE[field.from];
   row.querySelector('.help')!.textContent = `${field.help} Leave it empty for ${source}.`;
 
   number.addEventListener('input', () => {
@@ -680,7 +684,7 @@ function autoControl(field: AutoField): Control {
       const auto = r.context.settled?.[field.name] as number | undefined;
       row.dataset.changed = String(changedIn(field, r));
       number.placeholder = auto === undefined ? '' : format(auto);
-      tag.textContent = value === undefined ? (field.from === 'iso' ? 'auto · ISO' : 'auto · base') : '';
+      tag.textContent = value === undefined ? AUTO_TAG[field.from] : '';
       tag.hidden = value !== undefined;
       if (document.activeElement !== number) number.value = value === undefined ? '' : format(value);
     },
