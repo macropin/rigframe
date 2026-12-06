@@ -260,22 +260,26 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     };
   }
 
+  /** A placement's post outline where it meets a plate, in plate coordinates. */
+  function postOutline(pl: Placement): Outline {
+    const { cornerProfile, thin, sx, sy, angle } = shapeOf(pl);
+    // A blade presents its flared foot at the plate face.
+    const fx = thin && p.footHeight > 0 && pl.thinY ? sx + 2 * p.footFlare : sx;
+    const fy = thin && p.footHeight > 0 && pl.thinX ? sy + 2 * p.footFlare : sy;
+    const profile = thin
+      ? centredRect(s, fx, fy)
+      : cornerProfile
+        ? f.thinCorners
+          ? thinCornerProfile(s, p.postThin, p.cornerThinChamfer)
+          : cornerPostProfile(s, p.cornerInnerChamfer, d.cornerRound)
+        : centredRect(s, sx, sy);
+    return placeProfile(profile, s, pl.x, pl.y, angle);
+  }
+
   function postFootprints(): PostFootprint[] {
-    return placements.flatMap((pl) => {
-      const { cornerProfile, thin, sx, sy, angle } = shapeOf(pl);
-      if (!postRebated(cornerProfile)) return [];
-      // A blade presents its flared foot at the plate face.
-      const fx = thin && p.footHeight > 0 && pl.thinY ? sx + 2 * p.footFlare : sx;
-      const fy = thin && p.footHeight > 0 && pl.thinX ? sy + 2 * p.footFlare : sy;
-      const profile = thin
-        ? centredRect(s, fx, fy)
-        : cornerProfile
-          ? f.thinCorners
-            ? thinCornerProfile(s, p.postThin, p.cornerThinChamfer)
-            : cornerPostProfile(s, p.cornerInnerChamfer, d.cornerRound)
-          : centredRect(s, sx, sy);
-      return [{ x: pl.x, y: pl.y, outline: placeProfile(profile, s, pl.x, pl.y, angle) }];
-    });
+    return placements
+      .filter((pl) => postRebated(shapeOf(pl).cornerProfile))
+      .map((pl) => ({ x: pl.x, y: pl.y, outline: postOutline(pl) }));
   }
 
   /** Whether an outline reaches strictly into region r: a post joined across a seam is in both sub-plates. */
@@ -322,6 +326,15 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
       edgeChamfer: p.plateEdgeChamfer,
       chamferTop: p.plateChamferTop,
       chamferBottom: p.plateChamferBottom,
+      // The edge left square under every post's foot, on the faces posts stand on or come
+      // down on.
+      squareUnder: p.plateChamferAtPosts
+        ? undefined
+        : {
+            outlines: placements.map((pl) => postOutline(pl).translate(ox, oy)).filter((o) => reaches(o, region)),
+            top: !top,
+            bottom: !bottom,
+          },
       centers: centersInRect(centers, region),
       holeD: d.boltHoleD,
       outerFace,

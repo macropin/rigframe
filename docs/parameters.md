@@ -38,6 +38,7 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 | `plateEdgeChamfer` | 1.5 | Chamfer on the outermost edges (0 = none). |
 | `plateChamferTop` | `true` | Chamfer the upper outer edge (z = t) of every plate. |
 | `plateChamferBottom` | `true` | Chamfer the lower outer edge (z = 0) of every plate. |
+| `plateChamferAtPosts` | `true` | Chamfer the edge where a post stands on the plate too. Off, the edge is left square under each post's foot, so the post seats on the full face out to its edge. |
 
 ## Corner posts
 

@@ -164,6 +164,18 @@ export const renderCases: readonly RenderCase[] = [
   c('chamfer_top_off_plate', 'plate', { plateChamferTop: false }),
   c('chamfer_bottom_off_plate', 'plate', { plateChamferBottom: false }),
   c('chamfer_off_assembled', 'assembled', { plateChamferTop: false, plateChamferBottom: false }),
+  // The plate edge left square under the posts: corner and edge posts, a middle plate's two
+  // faces, and split plates under a joined pair of flush thin blades on their flared feet.
+  c('chamfer_at_posts_off_plate', 'plate', { plateChamferAtPosts: false, ...GRID }),
+  c('chamfer_at_posts_off_middle_plate', 'middle_plate', { plateChamferAtPosts: false, levels: 2, postFastening: 'through' }),
+  c('chamfer_at_posts_off_assembled', 'assembled', {
+    plateChamferAtPosts: false,
+    intermediatePostStyle: 'thin',
+    intermediatePostsFlush: true,
+    postThin: 14,
+    ...SPLIT,
+    ...JOIN,
+  }),
   // Bolt sizes other than M5: every fastener dimension is looked up for the size.
   c('m3_plate', 'plate', { boltDiameter: 3 }),
   c('m6_plate', 'plate', { boltDiameter: 6 }),

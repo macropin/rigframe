@@ -64,6 +64,11 @@ export interface RigframeParams {
   readonly plateChamferTop: boolean;
   /** Chamfer the lower outer edge (z = 0) of every plate. */
   readonly plateChamferBottom: boolean;
+  /**
+   * Chamfer the edge where a post stands on the plate too. Off, the edge is left
+   * square under each post's foot, so the post seats on the full face out to its edge.
+   */
+  readonly plateChamferAtPosts: boolean;
 
   // --- Corner posts --------------------------------------------------------
   /** Post cross-section: the side of its square footprint. */
@@ -220,6 +225,7 @@ export const defaults: RigframeParams = {
   plateEdgeChamfer: 1.5,
   plateChamferTop: true,
   plateChamferBottom: true,
+  plateChamferAtPosts: true,
   postSize: 20,
   cornerInnerChamfer: 10,
   cornerPostStyle: 'auto',

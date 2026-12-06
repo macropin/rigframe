@@ -56,7 +56,7 @@ export {
 } from './layout.js';
 export { centredRect, cornerAngle, cornerPostProfile, placeProfile, thinCornerProfile } from './profiles.js';
 export { boxBetween, common, cutTools, fuseSolids, prism, single } from './solid.js';
-export { chamferedSlab, chamferedSlabVolume, type SlabSpec } from './slab.js';
+export { chamferedSlab, chamferedSlabVolume, type SlabSpec, type SquareUnder } from './slab.js';
 export {
   bridgedRecess,
   hexagonOutline,

@@ -166,8 +166,9 @@ where it parses (`--set 'splitWidths=[1]'`).
 
 ## Custom parts
 
-Every plate is built from a `PlateSpec` — the slab, the columns, the recess at each, the grooves,
-the rebates and the sub-plate clip — so a custom plate starts from the stock one's:
+Every plate is built from a `PlateSpec` — the slab and where its edge is left square, the columns,
+the recess at each, the grooves, the rebates and the sub-plate clip — so a custom plate starts from
+the stock one's:
 
 ```ts
 import { cutTools, plate } from 'rigframe';
@@ -253,7 +254,7 @@ Everything the frame is built from is exported, for parts the frame doesn't make
 
 | Builder | What it makes |
 | --- | --- |
-| `chamferedSlab(spec)` | The plate blank: rounded corners, the outer-edge chamfer per face |
+| `chamferedSlab(spec)` | The plate blank: rounded corners, the outer-edge chamfer per face, left square under any outlines (`squareUnder`) |
 | `plate(spec)`, `plateTools(spec)` | A plate from its specification, or just the negatives it is cut with |
 | `platePocket(spec)` | One plate fastener: the through hole and a counterbore or nut pocket, optionally bridged |
 | `bridgedRecess(spec)` | Any recess with bridging steps in its roof |

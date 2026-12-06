@@ -181,6 +181,13 @@ export const groups: readonly Group[] = [
       },
       { kind: 'toggle', name: 'plateChamferTop', label: 'Chamfer the upper edge', help: 'Chamfer the upper outer edge of every plate.', applies: chamfered },
       { kind: 'toggle', name: 'plateChamferBottom', label: 'Chamfer the lower edge', help: 'Chamfer the lower outer edge of every plate.', applies: chamfered },
+      {
+        kind: 'toggle',
+        name: 'plateChamferAtPosts',
+        label: 'Chamfer under the posts',
+        help: "Chamfer the edge where a post stands on the plate too. Off, it is left square under each post's foot.",
+        applies: chamfered,
+      },
     ],
   },
   {

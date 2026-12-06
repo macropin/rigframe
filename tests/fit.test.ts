@@ -13,9 +13,11 @@ import { cut, cylinder, drawCircle, drawRectangle, getBounds, mirror, translate,
 import {
   boxBetween,
   chamferedSlab,
+  chamferedSlabVolume,
   cornerPostProfile,
   fuseSolids,
   hexagonOutline,
+  Outline,
   plate,
   platePocket,
   postPocket,
@@ -376,6 +378,54 @@ describe('plate edge chamfer', () => {
       near(shared(slab, probe(0)), bottom ? 0 : full, 1e-6);
     });
   }
+
+  test('left square under an outline, on the face chosen only', () => {
+    // A foot over the front edge, across x 100..140.
+    const spec = {
+      width: 240,
+      depth: 165,
+      thickness: 8,
+      cornerRadius: 12,
+      edgeChamfer: ch,
+      squareUnder: { outlines: [Outline.rect(100, -5, 140, 20)], top: true, bottom: false },
+    };
+    const slab = chamferedSlab(spec);
+    const under = (x0: number, x1: number, z: number) => boxBetween(x0, 0, z, x1, half, z + half);
+    near(shared(slab, under(100, 140, 8 - half)), 40 * half * half, 1e-6);
+    empty(shared(slab, under(100, 140, 0)), 'the chamfer under the foot on the other face');
+    empty(shared(slab, under(60, 100, 8 - half)), 'the chamfer beside the foot');
+    // What it puts back: the chamfer's c²/2 along the 40 mm of edge it covers.
+    near(vol(slab) - chamferedSlabVolume(spec), ((ch * ch) / 2) * 40, 1e-9);
+  });
+
+  describe('left square under the posts (plateChamferAtPosts off)', () => {
+    // A corner post's foot puts back the chamfer along its two sides and round the plate's
+    // corner, its centroid sweeping r - c/3 there (Pappus); an edge post's along its side.
+    const [s, r] = [20, 12];
+    const corner = ((ch * ch) / 2) * (2 * (s - r) + (Math.PI / 2) * (r - ch / 3));
+    const edge = ((ch * ch) / 2) * s;
+    const params: Partial<RigframeParams> = { levels: 2, postFastening: 'through', postsAlongWidth: 1, postsAlongDepth: 1 };
+    for (const [role, faces] of [
+      ['bottom', 1],
+      ['middle', 2],
+      ['top', 1],
+    ] as const) {
+      test(`the ${role} plate: square under every post, on the ${faces === 2 ? 'faces' : 'face'} they meet`, () => {
+        const on = rigframe(params).plate(role);
+        const off = rigframe({ ...params, plateChamferAtPosts: false }).plate(role);
+        near(vol(off) - vol(on), faces * (4 * corner + 4 * edge), 1e-9);
+      });
+    }
+
+    test('square where the corner post stands, chamfered on the outer face and between the posts', () => {
+      const plate = rigframe({ plateChamferAtPosts: false }).plate('bottom');
+      // Along the front edge, the corner post's straight run past the plate's round.
+      const along = (x0: number, x1: number, z: number) => boxBetween(x0, 0, z, x1, half, z + half);
+      near(shared(plate, along(r, s, 8 - half)), (s - r) * half * half, 1e-6);
+      empty(shared(plate, along(r, s, 0)), 'the outer face under the post');
+      empty(shared(plate, along(s, 240 - s, 8 - half)), 'the edge between the posts');
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

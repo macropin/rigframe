@@ -28,8 +28,9 @@ two plates on four bolted corner posts. Parameters are listed in full in
 
 Flat plates with rounded corners (`plateCornerRadius`) and a small chamfer on the outer edge
 (`plateEdgeChamfer`), on the upper face, the lower face or both (`plateChamferTop` /
-`plateChamferBottom`). They carry the fastener holes, and optionally the panel grooves and the post
-rebates. Every plate is built upright: a top plate is not a turned-over bottom plate, so each
+`plateChamferBottom`), and optionally left square under each post's foot, so the post seats on the
+full face out to its edge (`plateChamferAtPosts`). They carry the fastener holes, and optionally the
+panel grooves and the post rebates. Every plate is built upright: a top plate is not a turned-over bottom plate, so each
 per-edge groove lands on its own edge.
 
 | One plate | The frame exploded |
