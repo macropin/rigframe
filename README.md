@@ -84,8 +84,8 @@ renders.
   tie-rod per column (optionally inverted), or two cap bolts meeting a hex joiner.
 - **Multiple levels**: N+1 plates and N tiers, in equal bays or `bayHeights` of your own.
 - **Post rebates**: each post end seated in a pocket cut to its own outline.
-- **Split plates** for small print beds, the seam post doubled into a touching pair or joined into
-  one part.
+- **Split plates** for small print beds, the seam post joined into one part spanning the seam or
+  doubled into a touching pair, the seam butted or dovetailed.
 - **Bridging** of the unsupported roof of every recess that prints face down.
 - **Wall panels** seated in full grooves in the posts and plates, sized from the groove, optionally
   flush with the edge, or locked into the posts by a lip at each end.

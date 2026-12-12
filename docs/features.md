@@ -154,14 +154,34 @@ with the plate edge has no wall outboard of it, so its pocket opens out of that 
 
 For plates larger than the print bed, `splitWidths` and `splitDepths` (1-based indices into the
 intermediate posts) cut every plate into sub-plates along those posts' lines. Each split doubles
-its post into a touching pair, one under each sub-plate, so the seam is a bolted butt joint;
-splitting both axes makes a grid, with a 2×2 cluster of corner-profile posts at each interior
-crossing. `frame.plate(role, index)` builds sub-plate `index`.
+its post's column, one under each sub-plate, and the post spans both, bored on each, so it ties the
+sub-plates together across the seam: a bolted butt joint, or a dovetail (below). Splitting both
+axes makes a grid, with a 2×2 cluster of corner-profile posts at each interior crossing; the
+cluster stays four posts. `frame.plate(role, index)` builds sub-plate `index`.
 
-`splitPostsJoined` joins each doubled pair back into one post spanning both columns, bored on each,
-which ties the sub-plates together across the seam. A thin pair must otherwise be footless.
+`splitPostsJoined: false` leaves each doubled post a touching pair, one under each sub-plate. A
+butt seam is then tied by nothing, and a thin pair must be footless, or their feet collide.
 
-![Exploded split frame: each plate in two sub-plates, the mid-span post doubled into a touching pair at the seam](../media/split-exploded.png)
+![Exploded split frame: each plate in two sub-plates, the mid-span post joined across the seam](../media/split-exploded.png)
+
+`splitJoint: 'dovetail'` interlocks the sub-plates. Between the post pairs, each seam becomes a
+strip of dovetail tabs `dovetailDepth` across, the full plate thickness, alternating from one
+sub-plate to the other. Every wall is vertical, so the plates print flat with no support, and the
+halves drop together from above. The flanks lean at `dovetailAngle`, so the tabs lock against being
+pulled apart. Every corner is rounded tangent to its neighbours (`dovetailCornerRadius`), with no
+kink to concentrate stress: the sockets are larger by the clearance and the heads smaller, for a
+gap of twice `dovetailClearance` all along the seam. The tabs are widened from `dovetailNeckWidth`
+to fill the seam, an even count of them, so the two halves of a centred split are still one part
+turned round. Under the posts the seam stays a straight butt joint.
+
+A pin of `dovetailPinD` filament or rod locks the halves vertically. It runs along the seam at
+mid-thickness, through every tab, pushed in from the plate edge, in a teardrop hole that prints
+point up. Each half's hole sits toward the other by half the joint's play, so the holes line up
+with the joint pulled taut. Where seams cross, each pin stops short of the crossing's posts, and a
+seam between two crossings takes none. `dovetailChamfer` breaks the seam's edges on both faces,
+against the first layers' spread on the bed and as a lead-in on top.
+
+![A dovetailed split plate going together: the high sub-plate held above the low one, its tabs over their sockets](../media/split-dovetail.png)
 
 ## Bridged unsupported holes
 

@@ -1,24 +1,34 @@
 /**
  * The layout, unit by unit: post counts, containment and spacing, split pairs and
- * clusters, the sub-plate grid, joined placements, and the panel runs. Pure
- * arithmetic, so no kernel.
+ * clusters, the sub-plate grid, the seams and their dovetail joint, joined
+ * placements, and the panel runs. Pure arithmetic, so no kernel.
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  dovetailFlare,
+  dovetailTabs,
+  junctionRadius,
   lipBoxes,
   minPostGap,
+  pinChannels,
+  pinExtent,
+  pinShift,
   placementBores,
   plateRegions,
   postCenters,
   postLayout,
   postPlacements,
+  seams,
   splitXCoords,
   splitYCoords,
+  subPlateOutline,
+  tabRun,
   wallLipRects,
   wallPanelBodyRects,
   wallPanelRects,
+  type DovetailSpec,
   type LayoutSpec,
 } from '../src/index.js';
 
@@ -160,6 +170,115 @@ describe('plate splits', () => {
     const placements = postPlacements({ ...grid, joined: true });
     assert.equal(placements.filter((p) => p.kind === 'cluster').length, 4);
     assert.ok(placements.filter((p) => p.kind === 'cluster').every((p) => p.spanX === 1 && p.spanY === 1));
+  });
+});
+
+describe('dovetail seams', () => {
+  const split: LayoutSpec = { width: 240, depth: 165, postSize: 20, postsAlongWidth: 1, splitWidths: [1] };
+  const grid: LayoutSpec = { ...split, postsAlongDepth: 1, splitDepths: [1] };
+  // The stock joint.
+  const dt: DovetailSpec = { depth: 8, neckWidth: 10, angle: 20, cornerRadius: 2, clearance: 0.2, pinD: 1.75 };
+  const near = (a: number, b: number, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} ≈ ${b}`);
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+
+  test('a seam runs edge to edge, clear of the doubled pair at each end', () => {
+    assert.deepEqual(seams(split), [
+      { axis: 'x', at: 120, segments: [{ from: 0, to: 165, clear: [20, 145], fromEdge: true, toEdge: true }] },
+    ]);
+  });
+
+  test('crossing seams cut each other into segments, clear of the cluster', () => {
+    const [x, y] = seams(grid);
+    assert.deepEqual(x, {
+      axis: 'x',
+      at: 120,
+      segments: [
+        { from: 0, to: 82.5, clear: [20, 62.5], fromEdge: true, toEdge: false },
+        { from: 82.5, to: 165, clear: [102.5, 145], fromEdge: false, toEdge: true },
+      ],
+    });
+    assert.deepEqual(y, {
+      axis: 'y',
+      at: 82.5,
+      segments: [
+        { from: 0, to: 120, clear: [20, 100], fromEdge: true, toEdge: false },
+        { from: 120, to: 240, clear: [140, 220], fromEdge: false, toEdge: true },
+      ],
+    });
+  });
+
+  test('the tabs: an even count, at least the neck wide at the root, filling the run', () => {
+    const segment = seams(split)[0]!.segments[0]!;
+    const [u0, u1] = tabRun(segment, dt);
+    const flare = dovetailFlare(dt);
+    near(flare, 4 * Math.tan(rad(20)));
+    // No head reaches under a post: the run is in from the clear run by the flare and the clearance.
+    near(u0, 20 + flare + 0.2);
+    near(u1, 145 - flare - 0.2);
+    const tabs = dovetailTabs(segment, dt);
+    assert.equal(tabs.count, 8);
+    near(tabs.start, u0);
+    near(tabs.count * tabs.width, u1 - u0);
+    assert.ok(tabs.width - 2 * flare >= dt.neckWidth, 'the root is at least the neck wide');
+    assert.ok(u1 - u0 < (tabs.count + 2) * (dt.neckWidth + 2 * flare), 'no room for another pair');
+    // A run too short for a pair takes none.
+    assert.equal(dovetailTabs({ ...segment, clear: [20, 40] }, dt).count, 0);
+  });
+
+  test('the corner where the strip meets the straight seam shares its half flank with a head corner', () => {
+    const halfFlank = 4 / Math.cos(rad(20));
+    const tangent = (r: number) => r * Math.tan((Math.PI / 2 + rad(20)) / 2);
+    const rj = junctionRadius(dt);
+    assert.ok(rj < dt.cornerRadius && rj > dt.clearance);
+    near(tangent(dt.cornerRadius) + tangent(rj), halfFlank);
+    // With room to spare, it takes the corner radius.
+    near(junctionRadius({ ...dt, depth: 20 }), dt.cornerRadius);
+  });
+
+  test('the sub-plates are the seam cut back by the clearance: put back, they tile the plate', () => {
+    const [x0, y0, x1, y1] = [-1, -1, 241, 166];
+    for (const spec of [split, grid]) {
+      const all = seams(spec);
+      const outlines = plateRegions(spec).map((r) => subPlateOutline(r, all, dt, 1));
+      const nominal = outlines.reduce((sum, o) => sum + o.offset(dt.clearance).area(), 0);
+      near(nominal, (x1 - x0) * (y1 - y0), 1e-6);
+      for (const o of outlines) assert.ok(o.signedArea() > 0, 'counterclockwise');
+    }
+  });
+
+  test('the two halves of a centred split are one part, turned round', () => {
+    const all = seams(split);
+    const [a, b] = plateRegions(split).map((r) => subPlateOutline(r, all, dt, 1));
+    near(a!.area(), b!.area(), 1e-6);
+    const turned = a!.rotate(180, [120, 82.5]).bounds();
+    const bb = b!.bounds();
+    for (const k of ['xMin', 'xMax', 'yMin', 'yMax'] as const) near(turned[k], bb[k], 1e-9);
+    // Each reaches across the seam by half the tab depth, less the clearance.
+    near(a!.bounds().xMax, 120 + 4 - 0.2);
+    near(bb.xMin, 120 - 4 + 0.2);
+  });
+
+  test('a pin channel runs edge to edge, each half toward its neighbour, to line up pulled taut', () => {
+    const all = seams(split);
+    const [a, b] = plateRegions(split).map((r) => pinChannels(r, all, dt, 1));
+    // Pulled apart, the flanks meet once each side has moved the clearance along their normal.
+    const shift = pinShift(dt);
+    near(shift * Math.sin(rad(20)), dt.clearance);
+    assert.deepEqual(a, [{ axis: 'x', at: 120 + shift, from: -1, to: 166 }]);
+    assert.deepEqual(b, [{ axis: 'x', at: 120 - shift, from: -1, to: 166 }]);
+    assert.deepEqual(pinChannels(plateRegions(split)[0]!, all, { ...dt, pinD: 0 }, 1), []);
+  });
+
+  test('a pin runs in from the plate edge and stops short of a crossing; none between two', () => {
+    const [x] = seams(grid);
+    assert.deepEqual(pinExtent(x!.segments[0]!), [0, 62.5]);
+    assert.deepEqual(pinExtent(x!.segments[1]!), [102.5, 165]);
+    const nine: LayoutSpec = { width: 400, depth: 400, postSize: 20, postsAlongWidth: 2, postsAlongDepth: 2, splitWidths: [1, 2], splitDepths: [1, 2] };
+    const middle = seams(nine)[0]!.segments[1]!;
+    assert.equal(middle.fromEdge || middle.toEdge, false);
+    assert.equal(pinExtent(middle), undefined);
+    // The middle sub-plate's seams are all between crossings: it takes no pin.
+    assert.deepEqual(pinChannels(plateRegions(nine)[4]!, seams(nine), dt, 1), []);
   });
 });
 

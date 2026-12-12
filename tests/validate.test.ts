@@ -12,6 +12,8 @@ type Case = readonly [name: string, params: Partial<RigframeParams> | Record<str
 
 const THIN1 = { postsAlongWidth: 1, intermediatePostStyle: 'thin' } as const;
 const SPLIT = { postsAlongWidth: 1, splitWidths: [1] } as const;
+const DOVE = { ...SPLIT, splitJoint: 'dovetail' } as const;
+const GRID = { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] } as const;
 const MIDDLE = { levels: 2, postFastening: 'through', boltCounterbore: false, nutPocket: false } as const;
 
 /** [name, params, the message expected; none = it passes]. */
@@ -279,21 +281,50 @@ const cases: readonly Case[] = [
   ['split_through_ok', { ...SPLIT, postFastening: 'through' }],
   ['split_through_levels_ok', { ...SPLIT, levels: 2, postFastening: 'through' }],
   ['split_joiner_ok', { ...SPLIT, postFastening: 'joiner' }],
-  // A split thin intermediate needs footless blades.
-  ['split_thin_ok', { ...SPLIT, intermediatePostStyle: 'thin', footFlare: 0 }],
+  // A split thin intermediate left a pair needs footless blades.
+  ['split_thin_ok', { ...SPLIT, intermediatePostStyle: 'thin', footFlare: 0, splitPostsJoined: false }],
   [
     'split_thin_flush_ok',
     { ...SPLIT, intermediatePostStyle: 'thin', intermediatePostsFlush: true, postThin: 14, footFlare: 0 },
   ],
-  ['split_thin_feet_collide', { ...SPLIT, intermediatePostStyle: 'thin' }, 'flared feet would collide'],
-  // Joining the pair leaves no twin for a foot to collide with.
+  ['split_thin_feet_collide', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: false }, 'flared feet would collide'],
+  // Joining the pair, the default, leaves no twin for a foot to collide with.
   ['split_thin_joined_feet_ok', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: true }],
+  ['split_thin_default_feet_ok', { ...SPLIT, intermediatePostStyle: 'thin' }],
   ['split_joined_ok', { ...SPLIT, splitPostsJoined: true }],
   [
     'split_joined_grid_ok',
     { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1], splitPostsJoined: true },
   ],
   ['joined_no_split_ok', { splitPostsJoined: true }],
+  // The split joint.
+  ['dovetail_ok', DOVE],
+  ['dovetail_grid_ok', { ...GRID, splitJoint: 'dovetail' }],
+  ['dovetail_pairs_ok', { ...DOVE, splitPostsJoined: false }],
+  ['dovetail_through_levels_ok', { ...DOVE, levels: 2, postFastening: 'through' }],
+  ['dovetail_rebated_ok', { ...DOVE, postRebate: 'both' }],
+  ['dovetail_no_pin_ok', { ...DOVE, dovetailPinD: 0 }],
+  ['dovetail_no_chamfer_ok', { ...DOVE, dovetailChamfer: 0 }],
+  // Unsplit, or butt-jointed, the dovetail's sizes go unread.
+  ['dovetail_no_split_ok', { splitJoint: 'dovetail', dovetailNeckWidth: 0 }],
+  ['butt_ignores_dovetail_ok', { ...SPLIT, dovetailNeckWidth: 0 }],
+  ['split_joint_unknown', { ...SPLIT, splitJoint: 'scarf' }, "splitJoint must be 'butt' or 'dovetail'"],
+  ['dovetail_depth_zero', { ...DOVE, dovetailDepth: 0 }, 'dovetailDepth must be positive'],
+  ['dovetail_neck_zero', { ...DOVE, dovetailNeckWidth: 0 }, 'dovetailNeckWidth must be positive'],
+  ['dovetail_angle_zero', { ...DOVE, dovetailAngle: 0 }, 'dovetailAngle must be between 0 and 45'],
+  ['dovetail_angle_45', { ...DOVE, dovetailAngle: 45 }, 'dovetailAngle must be between 0 and 45'],
+  ['dovetail_clearance_negative', { ...DOVE, dovetailClearance: -0.1 }, 'dovetailClearance must not be negative'],
+  ['dovetail_corner_at_clearance', { ...DOVE, dovetailCornerRadius: 0.2 }, 'dovetailCornerRadius must exceed dovetailClearance'],
+  // Each rounded end of a half flank reaches past its middle.
+  ['dovetail_corner_too_large', { ...DOVE, dovetailCornerRadius: 3 }, 'dovetailCornerRadius is too large for the flanks'],
+  ['dovetail_corner_deeper_ok', { ...DOVE, dovetailCornerRadius: 3, dovetailDepth: 12 }],
+  ['dovetail_chamfer_negative', { ...DOVE, dovetailChamfer: -0.1 }, 'dovetailChamfer must be at least 0'],
+  ['dovetail_chamfer_too_large', { ...DOVE, dovetailChamfer: 0.8 }, "under the seam's tightest corner radius"],
+  ['dovetail_no_room', { ...DOVE, dovetailNeckWidth: 60 }, 'too short for a pair of tabs'],
+  ['dovetail_pin_negative', { ...DOVE, dovetailPinD: -1 }, 'dovetailPinD must not be negative'],
+  ['dovetail_pin_too_tall', { ...DOVE, dovetailPinD: 5.5 }, 'dovetailPinD is too large for the plate'],
+  ['dovetail_pin_into_rebate', { ...DOVE, postRebate: 'both', dovetailPinD: 3.2 }, 'dovetailPinD is too large for the plate'],
+  ['dovetail_pin_into_bolt_holes', { ...DOVE, plateThickness: 20, dovetailPinD: 9 }, 'the pin channel would break into the bolt holes'],
 ];
 
 for (const [name, params, message] of cases) {

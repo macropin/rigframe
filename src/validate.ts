@@ -5,8 +5,9 @@
  * The checks run in order, the most fundamental for a given input first. A failed
  * check throws a `DesignError`.
  */
-import { layoutSpecOf, type Dims, type Flags, type SettledParams } from './config.js';
-import { minPostGap, postCenters } from './layout.js';
+import { dovetailSpecOf, layoutSpecOf, type Dims, type Flags, type SettledParams } from './config.js';
+import { dovetailTabs, junctionRadius, pinHoleD, pinShift } from './dovetail.js';
+import { minPostGap, postCenters, seams } from './layout.js';
 import { check } from './params.js';
 
 const COS30 = Math.cos(Math.PI / 6);
@@ -332,4 +333,54 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     !splitThin || p.footHeight <= 0 || p.footFlare <= 0,
     'splitting a thin intermediate post doubles it into two touching blades whose flared feet would collide — join them (splitPostsJoined: true), set footFlare 0 or footHeight 0, or use block intermediate posts',
   );
+
+  // --- split joint --------------------------------------------------------
+  check(p.splitJoint === 'butt' || p.splitJoint === 'dovetail', "splitJoint must be 'butt' or 'dovetail'");
+  if (!f.dovetailSeams) return;
+  const dt = dovetailSpecOf(p);
+  check(p.dovetailDepth > 0, 'dovetailDepth must be positive');
+  check(p.dovetailNeckWidth > 0, 'dovetailNeckWidth must be positive');
+  check(p.dovetailAngle > 0 && p.dovetailAngle < 45, 'dovetailAngle must be between 0 and 45 degrees');
+  check(p.dovetailClearance >= 0, 'dovetailClearance must not be negative');
+  check(
+    p.dovetailCornerRadius > p.dovetailClearance,
+    "dovetailCornerRadius must exceed dovetailClearance (a tab head's corner is rounded to their difference)",
+  );
+  // Where the straight seam turns into the strip, the corner shares a half flank with a head corner.
+  const tightest = junctionRadius(dt) - p.dovetailClearance;
+  check(
+    tightest > 0,
+    'dovetailCornerRadius is too large for the flanks: the rounded corners where the strip meets the straight seam would meet — reduce it, or raise dovetailDepth',
+  );
+  check(
+    p.dovetailChamfer >= 0 && p.dovetailChamfer < tightest,
+    `dovetailChamfer must be at least 0 and under the seam's tightest corner radius (${tightest.toFixed(2)} mm)`,
+  );
+  check(
+    seams(layoutSpecOf(p, f, d)).every((seam) => seam.segments.every((sg) => dovetailTabs(sg, dt).count >= 2)),
+    'dovetailNeckWidth: a seam between its posts is too short for a pair of tabs — narrow the neck, lower dovetailAngle or dovetailDepth, or split at posts further apart',
+  );
+  check(p.dovetailPinD >= 0, 'dovetailPinD must not be negative');
+  if (p.dovetailPinD > 0) {
+    // The teardrop at mid-thickness: its round bottom and pointed top inside the plate,
+    // clear of the rebate floors on the faces posts seat in.
+    const r = pinHoleD(dt) / 2;
+    const t = p.plateThickness;
+    const below = f.rebateTip ? p.postRebateDepth : 0;
+    const above = f.rebateBase ? p.postRebateDepth : 0;
+    check(
+      t / 2 - r > below && t / 2 + r * Math.SQRT2 < t - above,
+      'dovetailPinD is too large for the plate: its teardrop hole at mid-thickness would break into a face or a post rebate — reduce it, or raise plateThickness',
+    );
+    // Across the seam, clear of the bolt hole and recess of each post at its ends.
+    const recess = Math.max(
+      d.boltHoleD / 2,
+      p.boltCounterbore ? p.counterboreDiameter / 2 : 0,
+      f.throughMode && p.nutPocket ? d.nutPocketAf / Math.sqrt(3) : 0,
+    );
+    check(
+      pinShift(dt) + r < p.postSize / 2 - recess,
+      'dovetailPinD: the pin channel would break into the bolt holes beside the seam — reduce it or dovetailClearance, or raise dovetailAngle',
+    );
+  }
 }

@@ -2,6 +2,8 @@
 
 Guidance for coding agents working in this repository.
 
+- **Printability first.** Every part prints in its ideal orientation without supports — see
+  [Design considerations](docs/development.md#design-considerations).
 - **Drive everything through Make.** `make` lists the targets. Add a `## name: description` target
   rather than running a long ad-hoc command.
 - **Coverage ships with the change.** Never change geometry or behaviour without a test that pins

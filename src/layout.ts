@@ -273,6 +273,51 @@ export function plateRegions(spec: LayoutSpec): Rect[] {
   return regions;
 }
 
+/** One stretch of a seam: from a plate edge or a crossing to the next. */
+export interface SeamSegment {
+  /** Its ends, along the seam: y for a width seam, x for a depth seam. */
+  readonly from: number;
+  readonly to: number;
+  /** The run clear of the posts at its ends: the doubled pair at an edge, the cluster at a crossing. */
+  readonly clear: readonly [number, number];
+  /** Each end is a plate edge, not a crossing. */
+  readonly fromEdge: boolean;
+  readonly toEdge: boolean;
+}
+
+/** A seam: the plane a split cuts the plate on, in segments between the crossings. */
+export interface Seam {
+  /** `x`: a width split, the plane x = `at`, running along Y. `y`: a depth split, y = `at`, running along X. */
+  readonly axis: 'x' | 'y';
+  readonly at: number;
+  readonly segments: readonly SeamSegment[];
+}
+
+/**
+ * Every seam, width seams first, each cut into segments by the seams that cross it.
+ * A segment's clear run stops at the posts: a post size in from a plate edge, where
+ * the doubled pair stands, and a post size either side of a crossing, its cluster.
+ */
+export function seams(spec: LayoutSpec): Seam[] {
+  const edge = (spec.inset ?? 0) + spec.postSize;
+  const along = (length: number, crossings: readonly number[]): SeamSegment[] => {
+    const ends = [0, ...crossings, length];
+    return ends.slice(0, -1).map((from, i) => {
+      const to = ends[i + 1]!;
+      const fromEdge = i === 0;
+      const toEdge = i === ends.length - 2;
+      const clear = [from + (fromEdge ? edge : spec.postSize), to - (toEdge ? edge : spec.postSize)] as const;
+      return { from, to, clear, fromEdge, toEdge };
+    });
+  };
+  const xs = splitXCoords(spec);
+  const ys = splitYCoords(spec);
+  return [
+    ...xs.map((at): Seam => ({ axis: 'x', at, segments: along(spec.depth, ys) })),
+    ...ys.map((at): Seam => ({ axis: 'y', at, segments: along(spec.width, xs) })),
+  ];
+}
+
 /** The centres strictly inside region `r`. Columns never land on a seam, so this is unambiguous. */
 export function centersInRect(centers: readonly Vec2[], r: Rect): Vec2[] {
   return centers.filter((c) => c[0] > r[0] && c[0] < r[2] && c[1] > r[1] && c[1] < r[3]);

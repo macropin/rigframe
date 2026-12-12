@@ -17,6 +17,7 @@
  * optional the same way.
  */
 import { isoNut, isoScrew } from './iso.js';
+import type { DovetailSpec } from './dovetail.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';
 import { check } from './params.js';
 
@@ -30,6 +31,8 @@ export type IntermediatePostStyle = 'block' | 'thin';
 export type PostRebate = 'none' | 'bottom' | 'top' | 'both';
 /** Which posts are rebated. */
 export type PostRebatePosts = 'all' | 'corners';
+/** How sub-plates meet at a seam. */
+export type SplitJoint = 'butt' | 'dovetail';
 
 export interface RigframeParams {
   // --- Overall size --------------------------------------------------------
@@ -212,14 +215,38 @@ export interface RigframeParams {
   // --- Plate splits --------------------------------------------------------
   /**
    * Split every plate into sub-plates at these intermediate posts (1-based, along
-   * the width edges, cutting across X). Each split doubles its post into a
-   * touching pair, one under each sub-plate.
+   * the width edges, cutting across X). Each split doubles its post's column,
+   * one under each sub-plate (see `splitPostsJoined`).
    */
   readonly splitWidths: readonly number[];
   /** As `splitWidths`, at the depth-edge posts, cutting across Y. */
   readonly splitDepths: readonly number[];
-  /** Join each doubled pair into one post spanning both columns. */
+  /**
+   * Join each doubled pair into one post spanning both columns, which ties the sub-plates
+   * together across a butt seam. Off: a touching pair, one post under each sub-plate.
+   */
   readonly splitPostsJoined: boolean;
+  /**
+   * How sub-plates meet. `butt`: square, edge to edge. `dovetail`: between the post
+   * pairs, a strip of rounded dovetail tabs through the full thickness, alternating
+   * sub-plate to sub-plate, that drop together from above; a pin along the seam
+   * locks them vertically.
+   */
+  readonly splitJoint: SplitJoint;
+  /** Dovetail: how far the tabs interlock across the seam. */
+  readonly dovetailDepth: number;
+  /** Dovetail: a tab's width at its root, the narrowest; widened to fill the seam's run. */
+  readonly dovetailNeckWidth: number;
+  /** Dovetail: the flank angle from the pull direction, in degrees. */
+  readonly dovetailAngle: number;
+  /** Dovetail: the radius every corner of the tabs is rounded to, before the clearance. */
+  readonly dovetailCornerRadius: number;
+  /** Dovetail: fit clearance per side, along the whole seam and round the pin. Default `baseTolerance`. */
+  readonly dovetailClearance?: number | undefined;
+  /** Dovetail: 45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in (0 = none). */
+  readonly dovetailChamfer: number;
+  /** Dovetail: the pin's diameter, in a teardrop hole along the seam at mid-thickness (0 = no pin). */
+  readonly dovetailPinD: number;
 
   // --- Display -------------------------------------------------------------
   /** Vertical gap between parts in the exploded view. */
@@ -278,7 +305,14 @@ export const defaults: RigframeParams = {
   panelLip: false,
   splitWidths: [],
   splitDepths: [],
-  splitPostsJoined: false,
+  splitPostsJoined: true,
+  splitJoint: 'butt',
+  dovetailDepth: 8,
+  dovetailNeckWidth: 10,
+  dovetailAngle: 20,
+  dovetailCornerRadius: 2,
+  dovetailChamfer: 0.5,
+  dovetailPinD: 1.75,
   explodeGap: 45,
 };
 
@@ -339,6 +373,8 @@ export interface Flags {
   /** Any edge carries a wall panel. */
   readonly hasGroove: boolean;
   readonly hasSplits: boolean;
+  /** The seams are dovetailed: there is a split, and `splitJoint` is `dovetail`. */
+  readonly dovetailSeams: boolean;
 }
 
 /**
@@ -389,6 +425,7 @@ export function settle(params: RigframeParams): SettledParams {
     joinerClearance: p.joinerClearance ?? p.baseTolerance,
     panelGrooveClearance: p.panelGrooveClearance ?? p.baseTolerance,
     panelLipSize: p.panelLipSize ?? p.panelGrooveDepth / 2,
+    dovetailClearance: p.dovetailClearance ?? p.baseTolerance,
   };
 }
 
@@ -414,6 +451,7 @@ export function flagsOf(p: SettledParams): Flags {
     joinedSplitPosts: p.splitPostsJoined && hasSplits,
     hasGroove: p.grooveFront || p.grooveBack || p.grooveLeft || p.grooveRight,
     hasSplits,
+    dovetailSeams: hasSplits && p.splitJoint === 'dovetail',
   };
 }
 
@@ -466,6 +504,18 @@ export function layoutSpecOf(p: SettledParams, f: Flags, d: Dims): LayoutSpec {
 }
 
 /** The frame's wall panels, as the panel layout functions take them. */
+/** The dovetail joint's sizes, as the seam geometry takes them. */
+export function dovetailSpecOf(p: SettledParams): DovetailSpec {
+  return {
+    depth: p.dovetailDepth,
+    neckWidth: p.dovetailNeckWidth,
+    angle: p.dovetailAngle,
+    cornerRadius: p.dovetailCornerRadius,
+    clearance: p.dovetailClearance,
+    pinD: p.dovetailPinD,
+  };
+}
+
 export function panelSpecOf(p: SettledParams): PanelSpec {
   return {
     cover: p.panelCover,

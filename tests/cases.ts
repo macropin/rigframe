@@ -37,6 +37,18 @@ const FLUSH: Partial<RigframeParams> = {
 /** A width split at the single width intermediate post. */
 const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
 const JOIN: Partial<RigframeParams> = { splitPostsJoined: true };
+/** Each doubled post left a touching pair, one under each sub-plate: joined is the default. */
+const PAIR: Partial<RigframeParams> = { splitPostsJoined: false };
+/** The split, dovetailed. */
+const DOVE: Partial<RigframeParams> = { ...SPLIT, splitJoint: 'dovetail' };
+/** A width and a depth split, crossing, dovetailed. */
+const DOVE_GRID: Partial<RigframeParams> = {
+  postsAlongWidth: 1,
+  postsAlongDepth: 1,
+  splitWidths: [1],
+  splitDepths: [1],
+  splitJoint: 'dovetail',
+};
 const GRID: Partial<RigframeParams> = { postsAlongWidth: 2, postsAlongDepth: 1 };
 const THIN: Partial<RigframeParams> = { ...GRID, intermediatePostStyle: 'thin' };
 
@@ -125,29 +137,31 @@ export const renderCases: readonly RenderCase[] = [
   // Locked panels: an L-shaped groove in every post, a lip down each panel end.
   c('lip_panel', 'panel', { panelSeatsInPosts: true, grooveFront: true, panelLip: true }),
   c('lip_enclosed_assembled', 'assembled', { showPanels: true, panelLip: true, postsAlongWidth: 1, ...FLUSH }),
-  // Plate splits.
-  c('split_assembled', 'assembled', SPLIT),
+  // Plate splits, the seam posts a touching pair.
+  c('split_assembled', 'assembled', { ...SPLIT, ...PAIR }),
   c('split_plate_a', 'plate', SPLIT, 0),
   c('split_plate_b', 'plate', SPLIT, 1),
-  c('split_depth_assembled', 'assembled', { postsAlongDepth: 1, splitDepths: [1] }),
-  c('grid_assembled', 'assembled', { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }),
-  c('split_thin_assembled', 'assembled', { intermediatePostStyle: 'thin', footFlare: 0, ...SPLIT }),
+  c('split_depth_assembled', 'assembled', { postsAlongDepth: 1, splitDepths: [1], ...PAIR }),
+  c('grid_assembled', 'assembled', { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1], ...PAIR }),
+  c('split_thin_assembled', 'assembled', { intermediatePostStyle: 'thin', footFlare: 0, ...SPLIT, ...PAIR }),
   c('split_thin_flush_assembled', 'assembled', {
     intermediatePostStyle: 'thin',
     intermediatePostsFlush: true,
     postThin: 14,
     footFlare: 0,
     ...SPLIT,
+    ...PAIR,
   }),
-  c('split_through_assembled', 'assembled', { postFastening: 'through', ...SPLIT }),
-  c('split_joiner_assembled', 'assembled', { postFastening: 'joiner', ...SPLIT }),
-  c('split_two_level_assembled', 'assembled', { levels: 2, postFastening: 'through', ...SPLIT }),
+  c('split_through_assembled', 'assembled', { postFastening: 'through', ...SPLIT, ...PAIR }),
+  c('split_joiner_assembled', 'assembled', { postFastening: 'joiner', ...SPLIT, ...PAIR }),
+  c('split_two_level_assembled', 'assembled', { levels: 2, postFastening: 'through', ...SPLIT, ...PAIR }),
   c('split_paneled_assembled', 'assembled', {
     showPanels: true,
     panelSeatsInPosts: true,
     grooveFront: true,
     grooveBack: true,
     ...SPLIT,
+    ...PAIR,
   }),
   // Joined split pairs.
   c('joined_post', 'joined_post', { ...SPLIT, ...JOIN }),
@@ -163,6 +177,15 @@ export const renderCases: readonly RenderCase[] = [
     ...JOIN,
   }),
   c('joined_no_split_assembled', 'assembled', JOIN),
+  // Dovetailed split plates, the seam posts joined: the two halves of a centred split are one part, turned round.
+  c('dovetail_plate_a', 'plate', DOVE, 0),
+  c('dovetail_plate_b', 'plate', DOVE, 1),
+  c('dovetail_top_plate', 'nut_plate', DOVE, 0),
+  c('dovetail_assembled', 'assembled', DOVE),
+  c('dovetail_grid_plate', 'plate', DOVE_GRID, 0),
+  c('dovetail_grid_assembled', 'assembled', DOVE_GRID),
+  c('dovetail_rebated_middle_plate', 'middle_plate', { ...DOVE, levels: 2, postFastening: 'through', postRebate: 'both' }, 0),
+  c('dovetail_plain_plate', 'plate', { ...DOVE, dovetailPinD: 0, dovetailChamfer: 0 }, 0),
   // Per-face plate edge chamfer.
   c('chamfer_top_off_plate', 'plate', { plateChamferTop: false }),
   c('chamfer_bottom_off_plate', 'plate', { plateChamferBottom: false }),

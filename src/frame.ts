@@ -27,6 +27,7 @@ import {
 import {
   defaults,
   dimsOf,
+  dovetailSpecOf,
   flagsOf,
   layoutSpecOf,
   panelSpecOf,
@@ -37,6 +38,7 @@ import {
   type RigframeParams,
   type SettledParams,
 } from './config.js';
+import { pinChannels, pinHoleD, subPlateOutline } from './dovetail.js';
 import { roundHole, type BoreSpec, type Recess } from './fasteners.js';
 import {
   centersInRect,
@@ -47,6 +49,7 @@ import {
   postCenters,
   postPlacements,
   rectsInRect,
+  seams as seamsOf,
   splitXCoords,
   splitYCoords,
   wallBodyBoxes,
@@ -57,6 +60,7 @@ import {
   type PanelBox,
   type Placement,
   type Rect,
+  type Seam,
   type Vec2,
 } from './layout.js';
 import type { Outline } from './outline.js';
@@ -134,6 +138,8 @@ export interface Rigframe {
   readonly placements: readonly Placement[];
   /** The sub-plate grid: one region per printable sub-plate. */
   readonly regions: readonly Rect[];
+  /** The seams the splits cut the plates on, each in segments between the crossings. */
+  readonly seams: readonly Seam[];
   /** The wall panels' footprints: the plate and post grooves, and the panels' tongues. */
   readonly wallRects: readonly Rect[];
   /** With `panelFlush`, each panel's flush body, in `wallRects` order. */
@@ -222,6 +228,9 @@ function sharedVolume(a: Shape3D, b: Shape3D): number {
  * the first problem) and returns the frame they build. Nothing is built until a
  * part is asked for.
  */
+/** How far a jointed sub-plate's outline and pin channels run past the plate edge, to cut it cleanly. */
+const JOINT_MARGIN = 1;
+
 export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
   const p = settle({ ...defaults, ...withBays(params) });
   const f = flagsOf(p);
@@ -234,6 +243,8 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
   const fastenerCenters = postCenters(layout);
   const placements = postPlacements(layout);
   const regions = plateRegions(layout);
+  const seams = seamsOf(layout);
+  const dovetail = dovetailSpecOf(p);
   const wallRects = p.panelSeatsInPosts ? wallPanelRects(layout, panelSpec) : [];
   const wallBodyRects = p.panelSeatsInPosts && p.panelFlush ? wallPanelBodyRects(layout, panelSpec) : [];
   const lipRects = p.panelSeatsInPosts && p.panelLip ? wallLipRects(wallRects, p.panelLipSize, p.boxWidth, p.boxDepth) : [];
@@ -308,6 +319,20 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     }
     const region = grid[index];
     if (!region) throw new RangeError(`plate index ${index} is out of range: there are ${grid.length} sub-plates`);
+    // The seams moved onto the footprint, their edge ends out to its edges.
+    const footprintSeams = seams.map((seam): Seam => {
+      const [da, du, length] = seam.axis === 'x' ? [ox, oy, depth] : [oy, ox, width];
+      return {
+        ...seam,
+        at: seam.at + da,
+        segments: seam.segments.map((sg) => ({
+          ...sg,
+          from: sg.fromEdge ? 0 : sg.from + du,
+          to: sg.toEdge ? length : sg.to + du,
+          clear: [sg.clear[0] + du, sg.clear[1] + du] as const,
+        })),
+      };
+    });
     const top = role === 'top';
     const bottom = role === 'bottom';
     // Which end of a pass-through column this plate captures: the head below and the
@@ -352,7 +377,15 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
       grooves: rectsInRect(grooves, region),
       grooveDepth: p.panelGrooveDepth,
       groovesBothFaces: role === 'middle',
-      clip: grid.length > 1 ? region : undefined,
+      clip: grid.length > 1 && !f.dovetailSeams ? region : undefined,
+      joint: f.dovetailSeams
+        ? {
+            outline: subPlateOutline(region, footprintSeams, dovetail, JOINT_MARGIN),
+            chamfer: p.dovetailChamfer,
+            pins: pinChannels(region, footprintSeams, dovetail, JOINT_MARGIN),
+            pinHoleD: pinHoleD(dovetail),
+          }
+        : undefined,
       // The upper face seats the bases of the posts standing on it, the underside the
       // tops of the posts below it.
       rebates: f.hasRebate
@@ -558,6 +591,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     fastenerCenters,
     placements,
     regions,
+    seams,
     wallRects,
     wallBodyRects,
     wallLipRects: lipRects,

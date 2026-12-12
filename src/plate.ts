@@ -11,9 +11,10 @@
  * bottom plate and z = thickness for a top one, and its grooves go in the other
  * face, so the per-edge grooves line up whatever the plate's role.
  */
-import { translate, type Shape3D, type ValidSolid } from 'brepjs';
+import { chamfer, edgeFinder, getBounds, translate, unwrap, type Shape3D, type ValidSolid } from 'brepjs';
 
-import { platePocket, type Recess } from './fasteners.js';
+import type { PinChannel } from './dovetail.js';
+import { platePocket, teardropHole, type Recess } from './fasteners.js';
 import type { Rect, Vec2 } from './layout.js';
 import type { Outline } from './outline.js';
 import { chamferedSlab, type SlabSpec } from './slab.js';
@@ -31,6 +32,17 @@ export interface PlateRebates {
   readonly top: boolean;
   /** Cut them in the z = 0 face (the tops of the posts below it). */
   readonly bottom: boolean;
+}
+
+/** A sub-plate cut to a jointed seam (see `dovetail.ts`). */
+export interface PlateJoint {
+  /** The sub-plate in plan: its seams, its other sides carried past the plate edge. */
+  readonly outline: Outline;
+  /** 45° chamfer on the seams' edges on both faces; 0 for none. */
+  readonly chamfer: number;
+  /** Pin channels along the seams, teardrops point up at mid-thickness. */
+  readonly pins: readonly PinChannel[];
+  readonly pinHoleD: number;
 }
 
 export interface PlateSpec extends SlabSpec {
@@ -56,6 +68,8 @@ export interface PlateSpec extends SlabSpec {
    * footprint corners.
    */
   readonly clip?: Rect | undefined;
+  /** In place of `clip`: the sub-plate cut to its jointed seams. */
+  readonly joint?: PlateJoint | undefined;
   readonly rebates?: PlateRebates | undefined;
 }
 
@@ -96,17 +110,45 @@ export function plateTools(spec: PlateSpec): Shape3D[] {
       if (rb.bottom) tools.push(prism(pocket, -EPS, rb.depth + EPS));
     }
   }
+
+  const j = spec.joint;
+  for (const pin of j?.pins ?? []) {
+    tools.push(teardropHole(j!.pinHoleD, pin.axis === 'x' ? 'y' : 'x', pin.at, t / 2, pin.from, pin.to));
+  }
   return tools;
 }
 
 export function plate(spec: PlateSpec): ValidSolid {
   let blank = chamferedSlab(spec);
   const c = spec.clip;
-  if (c) {
+  if (spec.joint) {
+    blank = single(common(blank, jointBlank(spec, spec.joint)));
+  } else if (c) {
     const region = boxBetween(c[0], c[1], -EPS, c[2], c[3], spec.thickness + EPS);
     blank = single(common(blank, region));
   }
   return cutTools(blank, plateTools(spec));
+}
+
+/**
+ * The prism a jointed sub-plate is cut to: its outline through the slab, the edges of
+ * both its faces chamfered where they lie over the plate — its seams. Its other sides
+ * lie past the plate edge. Both faces, so the bed face has its chamfer whichever way
+ * up the plate prints, and the top and bottom plates stay one part.
+ */
+function jointBlank(spec: PlateSpec, j: PlateJoint): ValidSolid {
+  const t = spec.thickness;
+  const blank = prism(j.outline.drawing(), -EPS, t + 2 * EPS);
+  if (!(j.chamfer > 0)) return blank;
+  const at = (z: number, b: ReturnType<typeof getBounds>) => Math.abs(b.zMin - z) < 1e-6 && Math.abs(b.zMax - z) < 1e-6;
+  const seamEdge = (e: Parameters<typeof getBounds>[0]) => {
+    const b = getBounds(e);
+    const onFace = at(-EPS, b) || at(t + EPS, b);
+    return onFace && b.xMax > 0 && b.xMin < spec.width && b.yMax > 0 && b.yMin < spec.depth;
+  };
+  const edges = edgeFinder().when(seamEdge).findAll(blank);
+  // The prism overshoots each face by EPS, so the chamfer is that much larger to meet it at size.
+  return single(unwrap(chamfer(blank, edges, j.chamfer + EPS)));
 }
 
 function translateXY<T extends Shape3D>(shape: T, x: number, y: number): T {

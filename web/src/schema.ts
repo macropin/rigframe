@@ -30,8 +30,8 @@ interface Base {
 /** A dimension or a count: a slider and a number box. */
 export interface NumberField extends Base {
   readonly kind: 'number';
-  /** `mm`, or `''` for a count, which takes whole numbers only. */
-  readonly unit: 'mm' | '';
+  /** `mm`, `°` for an angle, or `''` for a count, which takes whole numbers only. */
+  readonly unit: 'mm' | '°' | '';
   readonly min: number;
   readonly max: number;
   readonly step: number;
@@ -93,6 +93,7 @@ const thinCorners = (c: Context) => c.flags.thinCorners;
 const intermediates = (c: Context) => c.values.postsAlongWidth > 0 || c.values.postsAlongDepth > 0;
 const blades = (c: Context) => c.flags.thinIntermediates;
 const rebated = (c: Context) => c.flags.hasRebate;
+const dovetailed = (c: Context) => c.flags.dovetailSeams;
 const blind = (c: Context) => !c.flags.boredThrough;
 const counterbored = (c: Context) => c.values.boltCounterbore;
 const through = (c: Context) => c.flags.throughMode;
@@ -619,7 +620,7 @@ export const groups: readonly Group[] = [
         name: 'splitWidths',
         label: 'Split at width posts',
         along: 'postsAlongWidth',
-        help: 'Split every plate at these posts along the width edges, counted from x = 0, cutting across X. Each split doubles its post into a touching pair, one under each sub-plate.',
+        help: "Split every plate at these posts along the width edges, counted from x = 0, cutting across X. Each split doubles the post's column, one under each sub-plate.",
         applies: (c) => c.values.postsAlongWidth > 0,
       },
       {
@@ -634,9 +635,34 @@ export const groups: readonly Group[] = [
         kind: 'toggle',
         name: 'splitPostsJoined',
         label: 'Join the split posts',
-        help: 'Join each doubled pair into one post spanning both columns.',
+        help: 'Join each doubled pair into one post spanning both columns, which ties the sub-plates together across a butt seam. Off: a touching pair, one post under each sub-plate.',
         applies: (c) => c.flags.hasSplits,
       },
+      {
+        kind: 'choice',
+        name: 'splitJoint',
+        label: 'Joint',
+        options: choices(['butt', 'Butt'], ['dovetail', 'Dovetail']),
+        help: 'How sub-plates meet. Butt: square, edge to edge. Dovetail: between the post pairs, rounded dovetail tabs through the full thickness that drop together from above, locked by a pin along the seam.',
+        applies: (c) => c.flags.hasSplits,
+      },
+      { kind: 'number', name: 'dovetailDepth', label: 'Tab depth', unit: 'mm', min: 1, max: 30, step: 0.5, help: 'How far the tabs interlock across the seam.', applies: dovetailed },
+      { kind: 'number', name: 'dovetailNeckWidth', label: 'Neck width', unit: 'mm', min: 2, max: 60, step: 0.5, help: "A tab's width at its root, the narrowest; widened to fill the seam.", applies: dovetailed },
+      { kind: 'number', name: 'dovetailAngle', label: 'Flank angle', unit: '°', min: 5, max: 40, step: 1, help: 'The flank angle from the pull direction.', applies: dovetailed },
+      { kind: 'number', name: 'dovetailCornerRadius', label: 'Corner radius', unit: 'mm', min: 0.5, max: 10, step: 0.1, help: "The radius every corner of the tabs is rounded to, before the clearance.", applies: dovetailed },
+      {
+        kind: 'auto',
+        name: 'dovetailClearance',
+        label: 'Clearance',
+        from: 'base',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: 'Fit clearance per side, along the whole seam and round the pin.',
+        applies: dovetailed,
+      },
+      { kind: 'number', name: 'dovetailChamfer', label: 'Bed chamfer', unit: 'mm', min: 0, max: 1, step: 0.05, help: "45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in (0 = none).", applies: dovetailed },
+      { kind: 'number', name: 'dovetailPinD', label: 'Pin diameter', unit: 'mm', min: 0, max: 4, step: 0.05, help: 'The pin, in a teardrop hole along the seam at mid-thickness (0 = no pin).', applies: dovetailed },
     ],
   },
   {

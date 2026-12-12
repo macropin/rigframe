@@ -45,16 +45,22 @@ describe('bill of materials', () => {
     ['two levels', { levels: 2, postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
     ['three levels', { levels: 3, postFastening: 'through' }, { plate: 4, post: 12, rod: 4, nut: 4 }],
     ['unequal bays', { bayHeights: [110, 40], postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
-    // Each plate splits in two and the width post doubles: 8 posts, 8 columns.
-    ['plate split', SPLIT, { plate: 4, post: 8, bolt: 16 }],
-    // Doubled edge posts and a 2x2 interior cluster.
-    ['grid split', GRID, { plate: 8, post: 16 }],
+    // Each plate splits in two and the width post doubles into two columns, joined into
+    // one post by default: 6 posts, 8 columns.
+    ['plate split', SPLIT, { plate: 4, post: 6, bolt: 16, pin: 0 }],
+    // The doubled edge posts join; the 2x2 interior cluster stays four posts.
+    ['grid split', GRID, { plate: 8, post: 12 }],
     ['split through', { ...SPLIT, postFastening: 'through' }, { rod: 8, nut: 8 }],
     ['split joiner', { ...SPLIT, postFastening: 'joiner' }, { bolt: 16, joiner: 8 }],
-    // Joining makes each doubled pair one post; the columns, bolts and sub-plates stay.
-    ['split joined', { ...SPLIT, splitPostsJoined: true }, { plate: 4, post: 6, bolt: 16 }],
-    // The doubled edge posts join; the cluster is left alone.
-    ['grid split joined', { ...GRID, splitPostsJoined: true }, { plate: 8, post: 12 }],
+    // Left a pair, each doubled post is two; the columns, bolts and sub-plates stay.
+    ['split pairs', { ...SPLIT, splitPostsJoined: false }, { plate: 4, post: 8, bolt: 16 }],
+    ['grid split pairs', { ...GRID, splitPostsJoined: false }, { plate: 8, post: 16 }],
+    // A pin along the seam in each plate.
+    ['dovetail split', { ...SPLIT, splitJoint: 'dovetail' }, { plate: 4, post: 6, bolt: 16, pin: 2 }],
+    ['dovetail split levels', { ...SPLIT, splitJoint: 'dovetail', levels: 2, postFastening: 'through' }, { plate: 6, pin: 3 }],
+    // One in from each plate edge, stopping short of the crossing.
+    ['dovetail grid', { ...GRID, splitJoint: 'dovetail' }, { plate: 8, post: 12, pin: 8 }],
+    ['dovetail without pins', { ...SPLIT, splitJoint: 'dovetail', dovetailPinD: 0 }, { plate: 4, pin: 0 }],
   ];
   for (const [name, params, expected] of cases) {
     test(name, () => {
@@ -68,6 +74,11 @@ describe('bill of materials', () => {
     const [row] = bom(rigframe()).filter((r) => r.part === 'bolt');
     // 8 mm plate, 5 mm counterbore and a 16 mm bore: 19 mm under the head.
     assert.match(row!.note, /M5 × 16 .*up to 19 mm/);
+  });
+
+  test('a pin runs the plate edge to edge', () => {
+    const [row] = bom(rigframe({ ...SPLIT, splitJoint: 'dovetail' })).filter((r) => r.part === 'pin');
+    assert.match(row!.note, /^1\.75 mm filament or rod, 165 mm long/);
   });
 
   test('a through rod spans the stack from its head seat', () => {
@@ -96,11 +107,14 @@ describe('printable parts', () => {
       { 'bottom-plate': 1, 'middle-plate': 1, 'top-plate': 1, 'corner-post': 8 },
     ],
     // The two halves of a centred split are the same part turned round.
-    ['split', SPLIT, { plate: 4, 'corner-post': 4, post: 4 }],
+    ['split', SPLIT, { plate: 4, 'corner-post': 4, 'joined-post': 2 }],
+    ['split pairs', { ...SPLIT, splitPostsJoined: false }, { plate: 4, 'corner-post': 4, post: 4 }],
+    // So are a dovetailed pair's, and the top and bottom plates stay one part.
+    ['dovetail split', { ...SPLIT, splitJoint: 'dovetail' }, { plate: 4, 'corner-post': 4, 'joined-post': 2 }],
     [
       'split levels',
       { ...SPLIT, levels: 2, postFastening: 'through' },
-      { 'bottom-plate': 2, 'middle-plate': 2, 'top-plate': 2, 'corner-post': 8, post: 8 },
+      { 'bottom-plate': 2, 'middle-plate': 2, 'top-plate': 2, 'corner-post': 8, 'joined-post': 4 },
     ],
     [
       'split joined',

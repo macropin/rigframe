@@ -7,7 +7,7 @@
  * to the fastener and cut from its part in one boolean. Keeping the fastener
  * geometry here defines each hole in one place.
  */
-import { cylinder, drawCircle, drawRectangle, mirror, translate, type Drawing, type Shape3D } from 'brepjs';
+import { cylinder, drawCircle, drawRectangle, mirror, rotate, translate, type Drawing, type Shape3D } from 'brepjs';
 
 import { Outline, type Point } from './outline.js';
 import { prism } from './solid.js';
@@ -33,6 +33,32 @@ export function ngonOutline(n: number, ir: number): Outline {
     r * Math.sin(((2 * k + 1) * Math.PI) / n),
   ]);
   return Outline.polygon(corners);
+}
+
+/**
+ * A teardrop of diameter `d` round the origin, its point up +y: a round hole with a
+ * 45° roof, for a hole that runs along the bed.
+ */
+export function teardropOutline(d: number): Outline {
+  const r = d / 2;
+  const k = r / Math.SQRT2;
+  return new Outline([k, k])
+    .lineTo([0, r * Math.SQRT2])
+    .lineTo([-k, k])
+    .arcTo([0, 0], [k, k], 'ccw')
+    .close();
+}
+
+/**
+ * A teardrop hole of diameter `d` running along X or Y from `from` to `to`, its axis
+ * at `at` across and `z` up, its point up +Z.
+ */
+export function teardropHole(d: number, run: 'x' | 'y', at: number, z: number, from: number, to: number): Shape3D {
+  // Drawn across XY and extruded down -Z, then turned so the drawing's +y is +Z and
+  // the extrusion runs along +Y over [from, to]; turned on to +X for a run along X.
+  const bar = prism(teardropOutline(d).translate(run === 'y' ? at : -at, z).drawing(), -to, to - from);
+  const alongY = rotate(bar, 90, { axis: [1, 0, 0] });
+  return run === 'y' ? alongY : rotate(alongY, -90, { axis: [0, 0, 1] });
 }
 
 /** A round hole of diameter `d` through z = `z0` .. `z0 + h`. */

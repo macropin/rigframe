@@ -475,6 +475,79 @@ describe('plate edge chamfer', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Dovetailed seams
+// ---------------------------------------------------------------------------
+
+describe('dovetail seams', () => {
+  const DOVE: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1], splitJoint: 'dovetail' };
+  const frame = rigframe(DOVE);
+  const p = frame.params;
+  const t = p.plateThickness;
+  const c = p.dovetailClearance;
+  const seam = frame.seams[0]!.at;
+  const [a, b] = [frame.plate('bottom', 0), frame.plate('bottom', 1)];
+  const moved = (dx: number, dz = 0) => translate(b, [dx, 0, dz]);
+  // Pulled apart, the flanks close their gap, twice the clearance, at the flank angle.
+  const play = (2 * c) / Math.sin((p.dovetailAngle * Math.PI) / 180);
+  const touches = (v: number, what: string) => assert.ok(v > EMPTY, `${what}: expected them to meet`);
+  const tip = 0.05;
+
+  test('as modelled the halves do not touch', () => {
+    empty(shared(a, b), 'a ∩ b');
+  });
+
+  test('pushed together they close the gap, twice the clearance, before meeting', () => {
+    empty(shared(a, moved(-(2 * c - tip))), 'a ∩ b pushed in');
+    touches(shared(a, moved(-(2 * c + tip))), 'a ∩ b pushed past the gap');
+  });
+
+  test('pulled apart the tabs lock on their flanks', () => {
+    empty(shared(a, moved(play - tip)), 'a ∩ b pulled taut');
+    touches(shared(a, moved(play + tip)), 'a ∩ b pulled past the play');
+  });
+
+  test('pulled taut, a pin pushed in along the seam clears both halves and holds them down', () => {
+    const pin = translate(
+      cylinder(p.dovetailPinD / 2, p.boxDepth + 2, { at: [0, 0, 0], axis: [0, 1, 0] }),
+      [seam + play / 2, -1, t / 2],
+    );
+    empty(shared(pin, a), 'pin ∩ a');
+    empty(shared(pin, moved(play)), 'pin ∩ b');
+    empty(shared(pin, moved(play, c - tip)), 'pin ∩ b lifted within the clearance');
+    touches(shared(pin, moved(play, c + tip)), 'pin ∩ b lifted past it');
+  });
+
+  test("the pin's hole is a teardrop, point up", () => {
+    const r = p.dovetailPinD / 2 + c;
+    const x = seam + play / 2;
+    // Mid-way along the first tab, the low half's own.
+    const y = 30;
+    const probe = (z0: number) => boxBetween(x - tip, y - tip, z0, x + tip, y + tip, z0 + tip);
+    empty(shared(a, probe(t / 2 + r + tip)), 'above a round hole, under the point');
+    near(shared(a, probe(t / 2 + r * Math.SQRT2 + tip)), (2 * tip) ** 2 * tip);
+  });
+
+  test('the seam is chamfered on both faces', () => {
+    const edge = seam - c;
+    const ch = p.dovetailChamfer;
+    // Beside a post pair, where the seam runs straight.
+    const probe = (x0: number, z0: number) => boxBetween(x0, 9, z0, x0 + tip, 10, z0 + tip);
+    empty(shared(a, probe(edge - ch + tip, 0)), 'the chamfer at the bed face');
+    empty(shared(a, probe(edge - ch + tip, t - tip)), 'the chamfer at the top face');
+    near(shared(a, probe(edge - ch + tip, ch)), tip * tip);
+    near(shared(a, probe(edge - ch + tip, t - ch - tip)), tip * tip);
+  });
+
+  test('a crossing grid: no two sub-plates touch', () => {
+    const grid = rigframe({ ...DOVE, postsAlongDepth: 1, splitDepths: [1] });
+    const plates = grid.regions.map((_, i) => grid.plate('bottom', i));
+    for (let i = 0; i < plates.length; i++) {
+      for (let j = i + 1; j < plates.length; j++) empty(shared(plates[i]!, plates[j]!), `sub-plates ${i} ∩ ${j}`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // The whole frame
 // ---------------------------------------------------------------------------
 
@@ -495,6 +568,7 @@ describe('the frame', () => {
       { postFastening: 'through', postsAlongWidth: 2, intermediatePostStyle: 'thin', intermediatePostsFlush: true, postThin: 14 },
     ],
     ['through, grid split', { postFastening: 'through', postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }],
+    ['through, dovetail split', { postFastening: 'through', ...SPLIT, splitJoint: 'dovetail' }],
     ['through, unequal bays', { postFastening: 'through', bayHeights: [110, 40] }],
   ] as const) {
     test(`one rod per column clears every plate and post: ${label}`, () => {
@@ -510,6 +584,7 @@ describe('the frame', () => {
     ['rebated, corners only', { postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 }],
     ['rebated, two levels', { postRebate: 'both', levels: 2, postFastening: 'through' }],
     ['rebated, split and joined', { postRebate: 'both', ...SPLIT, splitPostsJoined: true }],
+    ['rebated, dovetail split', { postRebate: 'both', ...SPLIT, splitJoint: 'dovetail' }],
     ['rebated, walled', { postRebate: 'both', postsAlongWidth: 1, panelSeatsInPosts: true, grooveFront: true, grooveLeft: true }],
     ['rebated, unequal bays', { postRebate: 'both', postFastening: 'through', bayHeights: [110, 40] }],
   ] as const) {

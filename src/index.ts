@@ -12,6 +12,7 @@ export { DesignError, check } from './params.js';
 export {
   defaults,
   dimsOf,
+  dovetailSpecOf,
   flagsOf,
   layoutSpecOf,
   panelSpecOf,
@@ -25,6 +26,7 @@ export {
   type PostRebatePosts,
   type RigframeParams,
   type SettledParams,
+  type SplitJoint,
 } from './config.js';
 export { isoNut, isoScrew, isoSizes, type NutSpec, type ScrewSpec } from './iso.js';
 export { validate } from './validate.js';
@@ -40,6 +42,7 @@ export {
   postLayout,
   postPlacements,
   rectsInRect,
+  seams,
   splitXCoords,
   splitYCoords,
   wallBodyBoxes,
@@ -54,8 +57,24 @@ export {
   type Placement,
   type PostKind,
   type Rect,
+  type Seam,
+  type SeamSegment,
   type Vec2,
 } from './layout.js';
+export {
+  dovetailFlare,
+  dovetailTabs,
+  junctionRadius,
+  pinChannels,
+  pinExtent,
+  pinHoleD,
+  pinShift,
+  subPlateOutline,
+  tabRun,
+  type DovetailSpec,
+  type PinChannel,
+  type Tabs,
+} from './dovetail.js';
 export { centredRect, cornerAngle, cornerPostProfile, placeProfile, thinCornerProfile } from './profiles.js';
 export { boxBetween, common, cutTools, fuseSolids, prism, single } from './solid.js';
 export { chamferedSlab, chamferedSlabVolume, type SlabSpec, type SquareUnder } from './slab.js';
@@ -67,12 +86,14 @@ export {
   postPocket,
   roundHole,
   supportStep,
+  teardropHole,
+  teardropOutline,
   type BoreSpec,
   type PlatePocketSpec,
   type Recess,
   type RecessSpec,
 } from './fasteners.js';
-export { plate, plateTools, type PlateRebates, type PlateSpec } from './plate.js';
+export { plate, plateTools, type PlateJoint, type PlateRebates, type PlateSpec } from './plate.js';
 export {
   blockPost,
   cornerPost,
