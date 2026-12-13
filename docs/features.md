@@ -39,24 +39,16 @@ per-edge groove lands on its own edge.
 
 ## Corner posts
 
-All posts sit flush with the plate edge. The corner posts are shaped to the corner
-(`cornerPostStyle`):
+All posts sit flush with the plate edge. A corner post's outer corner is rounded at
+`plateCornerRadius`, concentric with the plate's own corner, so its face follows the plate edge
+exactly; its inner corner is chamfered by `cornerInnerChamfer`, leaving the two inner faces
+parallel to the walls. Each corner post turns to face its own corner.
 
-- **rounded** (the default on its own): the outer corner rounded at `plateCornerRadius`, concentric
-  with the plate's own corner, so the post face follows the plate edge exactly; the inner corner
-  chamfered by `cornerInnerChamfer`, leaving the two inner faces parallel to the walls;
-- **thin**: two `postThin` legs butted into an L, each chamfered `cornerThinChamfer` on every
-  corner, inset from the box corner so the legs lie in the plane of the thin blade intermediates;
-- **auto** (the default): thin whenever thin intermediates are present, rounded otherwise.
+![A corner post: the outer corner rounded, the inner corner chamfered, a pilot hole in each end](../media/post.png)
 
-| Rounded corner post | Thin L corner post |
-| --- | --- |
-| ![A rounded corner post: the outer corner rounded, the inner corner chamfered, a pilot hole in each end](../media/post.png) | ![A thin corner post: two thin legs butted into an L with a small chamfer on every corner](../media/post-thin-corner.png) |
-
-Each corner post turns to face its own corner. Its fastening column sits at the centre of the
-footprint; `cornerPostOutset` moves all four diagonally outboard, the bore and its plate hole
-together, to free plate inboard of the corners — checked to stay on the post and inside the rounded
-plate corner. Rounded corners only: the thin legs are only `postThin` wide.
+Its fastening column sits at the centre of the footprint; `cornerPostOutset` moves all four
+diagonally outboard, the bore and its plate hole together, to free plate inboard of the corners —
+checked to stay on the post and inside the rounded plate corner.
 
 ## Intermediate posts
 
@@ -67,15 +59,25 @@ left and right edges. The plate holes follow from the same layout, so they can't
 | --- | --- | --- |
 | ![Six posts: one extra mid-span on the front and back edges](../media/posts-1w0d.png) | ![Ten posts: two per width edge and one per depth edge](../media/posts-2w1d.png) | ![Fourteen posts: three per width edge and two per depth edge](../media/posts-3w2d.png) |
 
-In the default **block** style each is a square block flush with the edge. The **thin** style
-(`intermediatePostStyle: 'thin'`) narrows each to a blade `postThin` thick facing out, flaring into
-a chamfered foot (`footHeight`, `footFlare`) at each end on its narrow faces.
-`intermediatePostsFlush` seats a blade flush with the plate edge instead of centred on its
-footprint, its column moving out with it.
+In the default **thin** style each is a block cut back to `postThin` deep, flush with the edge, its
+column moved out to the middle of the post and its plate holes with it. A corner post's chamfer face
+is `postSize - cornerInnerChamfer / 2` in from each edge at its middle, and `postThin` takes that
+depth unless it is set: a box then holds a payload that touches the corner posts and the thin posts
+at once, the intermediates taking no room the corners have not already taken. The **block** style
+(`intermediatePostStyle: 'block'`) is a square block, reaching `postSize` in, so the box holds less.
 
-| Thin blades, with thin L corners | One blade |
+| Block intermediates | Thin intermediates |
 | --- | --- |
-| ![Blade intermediates with flared feet on every edge, and thin L corners](../media/thin-assembled.png) | ![A thin blade post with a flared foot at each end](../media/post-thin.png) |
+| ![A panelled box of block intermediates, its lid off, holding the largest payload that clears its posts: the blocks stop it short of the corners' reach](../media/room-block.png) | ![The same box of thin intermediates: the payload reaches as far as the corners allow](../media/room-thin.png) |
+
+A thin post seats a wall panel, and a locked panel's lip, as a block does. Its column is nearer the
+edge, so `postThin` must exceed the widest cut at the column in the plate — the counterbore, or the
+nut pocket across its corners — and the plate's edge chamfer each side. A block is stiffer across
+the wall: choose it for an open frame, with no panels to brace its posts.
+
+| Thin posts on every edge | One thin post |
+| --- | --- |
+| ![Thin intermediates on every edge, flush with the plate edge, between rounded corner posts](../media/thin-assembled.png) | ![A thin post: a block cut back to postThin deep, a pilot hole in each end](../media/post-thin.png) |
 
 ## Fasteners
 
@@ -145,7 +147,7 @@ the corner profile, whose asymmetric outline keys the plate against rotation.
 
 A rebated end grows the post by a spigot of the same depth, so `boxHeight`, the plates and the
 clear height between them are unchanged. Every post style is cut its own pocket — the rounded
-corner, the thin L, a block, a blade's flared foot — grown by `postRebateClearance`. A post flush
+corner, a block, a thin post — grown by `postRebateClearance`. A post flush
 with the plate edge has no wall outboard of it, so its pocket opens out of that edge.
 
 ![The bottom plate with a rebate at each corner: a shallow pocket cut to the corner post's outline, open at the plate edge](../media/post-rebate.png)
@@ -160,7 +162,7 @@ axes makes a grid, with a 2×2 cluster of corner-profile posts at each interior 
 cluster stays four posts. `frame.plate(role, index)` builds sub-plate `index`.
 
 `splitPostsJoined: false` leaves each doubled post a touching pair, one under each sub-plate. A
-butt seam is then tied by nothing, and a thin pair must be footless, or their feet collide.
+butt seam is then tied by nothing.
 
 ![Exploded split frame: each plate in two sub-plates, the mid-span post joined across the seam](../media/split-exploded.png)
 
@@ -230,6 +232,6 @@ plates are unchanged.
 
 `rigframe()` checks the parameters before it builds anything and throws a `DesignError` naming the
 first problem: a groove that would reach the bolt, a nut pocket that would meet a groove through the
-plate, a counterbore deeper than the plate, posts or flared feet that would collide, a split index
+plate, a counterbore deeper than the plate, posts that would collide, a split index
 with no post, bridging steps deeper than their recess, and the rest in
 [`src/validate.ts`](../src/validate.ts).

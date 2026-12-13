@@ -57,10 +57,9 @@ export function bom(frame: Rigframe): BomRow[] {
     note: levels > 1 ? `bottom + ${levels - 1} middle + top${split}` : `top & bottom${split}`,
   });
   const nJoined = frame.placements.filter((pl) => pl.spanX > 1 || pl.spanY > 1).length;
-  const corners = f.thinCorners ? 'thin L corners' : 'rounded corners';
   const intermediates = f.thinIntermediates ? ' + thin intermediates' : '';
   const joined = nJoined > 0 ? `, ${nJoined} joined across a seam` : '';
-  rows.push({ part: 'post', qty: levels * frame.placements.length, note: `${corners}${intermediates}${joined}` });
+  rows.push({ part: 'post', qty: levels * frame.placements.length, note: `rounded corners${intermediates}${joined}` });
   if (frame.wallRects.length > 0) {
     rows.push({ part: 'panel', qty: levels * frame.wallRects.length, note: 'one per selected edge per gap, per bay' });
   }
@@ -256,7 +255,7 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
       ? pl.spanX > 1 || pl.spanY > 1
         ? 'joined-post'
         : p.intermediatePostStyle === 'thin'
-          ? 'blade-post'
+          ? 'thin-post'
           : 'post'
       : pl.kind === 'cluster'
         ? 'cluster-post'

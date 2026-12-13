@@ -66,8 +66,8 @@ import {
 import type { Outline } from './outline.js';
 import { panel } from './panel.js';
 import { plate, type PlateSpec } from './plate.js';
-import { blockPost, cornerPost, thinCornerPost, thinPost } from './post.js';
-import { centredRect, cornerAngle, cornerPostProfile, placeProfile, thinCornerProfile } from './profiles.js';
+import { blockPost, cornerPost } from './post.js';
+import { centredRect, cornerAngle, cornerPostProfile, placeProfile } from './profiles.js';
 import { boxBetween, common, cutTools, fuseSolids } from './solid.js';
 import { validate } from './validate.js';
 
@@ -173,9 +173,9 @@ export interface Rigframe {
   plateSpec(role: PlateRole, index?: number, footprint?: PlateFootprint): PlateSpec;
   /** A plate by its role, built upright; `index` picks a sub-plate of a split. */
   plate(role: PlateRole, index?: number): ValidSolid;
-  /** A corner post in the active corner style, rounded corner at the origin; `h` a clear bay height. */
+  /** A corner post, rounded corner at the origin; `h` a clear bay height. */
   post(h?: number): ValidSolid;
-  /** A thin blade post, as on a front or back edge. */
+  /** A thin post, as on a front or back edge: `postThin` deep, centred on its footprint. */
   thinPost(h?: number): ValidSolid;
   /** The part a joined split pair becomes, spanning X, as on a front or back edge. */
   joinedPost(h?: number): ValidSolid;
@@ -270,7 +270,6 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     const thin = p.intermediatePostStyle === 'thin' && pl.kind === 'edge';
     return {
       cornerProfile,
-      thin,
       // Narrowed on the axis that faces out by the thin style; a joined part spans two footprints.
       sx: thin && pl.thinX ? p.postThin : s * pl.spanX,
       sy: thin && pl.thinY ? p.postThin : s * pl.spanY,
@@ -280,17 +279,8 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
 
   /** A placement's post outline where it meets a plate, in plate coordinates. */
   function postOutline(pl: Placement): Outline {
-    const { cornerProfile, thin, sx, sy, angle } = shapeOf(pl);
-    // A blade presents its flared foot at the plate face.
-    const fx = thin && p.footHeight > 0 && pl.thinY ? sx + 2 * p.footFlare : sx;
-    const fy = thin && p.footHeight > 0 && pl.thinX ? sy + 2 * p.footFlare : sy;
-    const profile = thin
-      ? centredRect(s, fx, fy)
-      : cornerProfile
-        ? f.thinCorners
-          ? thinCornerProfile(s, p.postThin, p.cornerThinChamfer)
-          : cornerPostProfile(s, p.cornerInnerChamfer, d.cornerRound)
-        : centredRect(s, sx, sy);
+    const { cornerProfile, sx, sy, angle } = shapeOf(pl);
+    const profile = cornerProfile ? cornerPostProfile(s, p.cornerInnerChamfer, d.cornerRound) : centredRect(s, sx, sy);
     return placeProfile(profile, s, pl.x, pl.y, angle);
   }
 
@@ -415,15 +405,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
   function post(h = d.postHeight): ValidSolid {
     const hp = postPartHeight(true, h);
     return cached(`corner:${hp}`, () =>
-      f.thinCorners
-        ? thinCornerPost({ h: hp, s, t: p.postThin, ch: p.cornerThinChamfer, bore })
-        : cornerPost({ h: hp, s, c: p.cornerInnerChamfer, r: d.cornerRound, bore, outset: p.cornerPostOutset }),
-    );
-  }
-
-  function thinBlade(hp: number, sx: number, sy: number, thinX: boolean, thinY: boolean, bores: readonly Vec2[]) {
-    return cached(`blade:${hp}:${sx}:${sy}:${thinX}:${thinY}:${JSON.stringify(bores)}`, () =>
-      thinPost({ h: hp, s, sx, sy, footHeight: p.footHeight, footFlare: p.footFlare, thinX, thinY, bore, bores }),
+      cornerPost({ h: hp, s, c: p.cornerInnerChamfer, r: d.cornerRound, bore, outset: p.cornerPostOutset }),
     );
   }
 
@@ -431,8 +413,8 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     return cached(`block:${hp}:${sx}:${sy}:${JSON.stringify(bores)}`, () => blockPost({ h: hp, s, sx, sy, bore, bores }));
   }
 
-  function thinPostPart(h = d.postHeight): ValidSolid {
-    return thinBlade(postPartHeight(false, h), s, p.postThin, false, true, [[0, 0]]);
+  function thinPost(h = d.postHeight): ValidSolid {
+    return block(postPartHeight(false, h), s, p.postThin, [[0, 0]]);
   }
 
   function joinedPost(h = d.postHeight): ValidSolid {
@@ -441,17 +423,16 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
       [-s / 2, 0],
       [s / 2, 0],
     ];
-    return f.thinIntermediates ? thinBlade(hp, 2 * s, p.postThin, false, true, bores) : block(hp, 2 * s, s, bores);
+    return block(hp, 2 * s, f.thinIntermediates ? p.postThin : s, bores);
   }
 
   /** A placement's post in plate coordinates, its base at z = -baseExtension, before any groove. */
   function standingPost(pl: Placement, h: number): ValidSolid {
-    const { cornerProfile, thin, sx, sy, angle } = shapeOf(pl);
+    const { cornerProfile, sx, sy, angle } = shapeOf(pl);
     const hp = postPartHeight(cornerProfile, h);
     const bores = placementBores(pl, s);
     let shape: ValidSolid;
-    if (thin) shape = thinBlade(hp, sx, sy, pl.thinX, pl.thinY, bores);
-    else if (cornerProfile) {
+    if (cornerProfile) {
       // Turned about the footprint centre so its round points at its own corner.
       const c = post(h);
       shape = angle === 0 ? c : rotate(c, angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] });
@@ -606,7 +587,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     plateSpec,
     plate: (role, index = 0) => cached(`plate:${role}:${index}`, () => plate(plateSpec(role, index))),
     post,
-    thinPost: thinPostPart,
+    thinPost,
     joinedPost,
     placedPost,
     bayPanels,

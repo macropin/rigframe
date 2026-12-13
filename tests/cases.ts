@@ -52,8 +52,16 @@ const DOVE_GRID: Partial<RigframeParams> = {
 const GRID: Partial<RigframeParams> = { postsAlongWidth: 2, postsAlongDepth: 1 };
 const THIN: Partial<RigframeParams> = { ...GRID, intermediatePostStyle: 'thin' };
 
-const c = (name: string, part: CasePart, params: Partial<RigframeParams> = {}, index?: number): RenderCase =>
-  index === undefined ? { name, part, params } : { name, part, params, index };
+/**
+ * A case. One that names no `intermediatePostStyle` builds block intermediates, as every
+ * case did before thin became the default, so its golden still pins the block geometry
+ * it was written for; the thin cases name their style.
+ */
+const c = (name: string, part: CasePart, given: Partial<RigframeParams> = {}, index?: number): RenderCase => {
+  const params: Partial<RigframeParams> = { intermediatePostStyle: 'block', ...given };
+  return index === undefined ? { name, part, params } : { name, part, params, index };
+};
+const thin: Partial<RigframeParams> = { intermediatePostStyle: 'thin' };
 
 export const renderCases: readonly RenderCase[] = [
   c('plate', 'plate'),
@@ -118,9 +126,8 @@ export const renderCases: readonly RenderCase[] = [
   c('corner_outset_plate', 'plate', { cornerPostOutset: 2 }),
   c('corner_outset_assembled', 'assembled', { cornerPostOutset: 2 }),
   c('thin_assembled', 'assembled', THIN),
-  c('thin_corner_post', 'post', { cornerPostStyle: 'thin' }),
-  c('thin_rounded_corners_assembled', 'assembled', { ...THIN, cornerPostStyle: 'rounded' }),
-  c('thin_flush_assembled', 'assembled', { ...THIN, intermediatePostsFlush: true, postThin: 14 }),
+  c('thin_plate', 'plate', THIN),
+  c('thin_through_nut_plate', 'nut_plate', { ...THIN, postFastening: 'through' }),
   // Wall panels.
   c('flush_enclosed_plate', 'plate', FLUSH),
   c('flush_enclosed_assembled', 'assembled', { showPanels: true, ...FLUSH }),
@@ -137,24 +144,23 @@ export const renderCases: readonly RenderCase[] = [
   // Locked panels: an L-shaped groove in every post, a lip down each panel end.
   c('lip_panel', 'panel', { panelSeatsInPosts: true, grooveFront: true, panelLip: true }),
   c('lip_enclosed_assembled', 'assembled', { showPanels: true, panelLip: true, postsAlongWidth: 1, ...FLUSH }),
+  // Panels seated in thin posts, their columns moved out toward the edge.
+  c('thin_enclosed_plate', 'plate', { ...THIN, ...FLUSH }),
+  c('thin_enclosed_assembled', 'assembled', { ...THIN, showPanels: true, ...FLUSH }),
+  c('thin_lip_enclosed_assembled', 'assembled', { ...THIN, showPanels: true, panelLip: true, ...FLUSH }),
   // Plate splits, the seam posts a touching pair.
   c('split_assembled', 'assembled', { ...SPLIT, ...PAIR }),
   c('split_plate_a', 'plate', SPLIT, 0),
   c('split_plate_b', 'plate', SPLIT, 1),
   c('split_depth_assembled', 'assembled', { postsAlongDepth: 1, splitDepths: [1], ...PAIR }),
   c('grid_assembled', 'assembled', { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1], ...PAIR }),
-  c('split_thin_assembled', 'assembled', { intermediatePostStyle: 'thin', footFlare: 0, ...SPLIT, ...PAIR }),
-  c('split_thin_flush_assembled', 'assembled', {
-    intermediatePostStyle: 'thin',
-    intermediatePostsFlush: true,
-    postThin: 14,
-    footFlare: 0,
-    ...SPLIT,
-    ...PAIR,
-  }),
+  c('split_thin_assembled', 'assembled', { intermediatePostStyle: 'thin', ...SPLIT, ...PAIR }),
   c('split_through_assembled', 'assembled', { postFastening: 'through', ...SPLIT, ...PAIR }),
   c('split_joiner_assembled', 'assembled', { postFastening: 'joiner', ...SPLIT, ...PAIR }),
   c('split_two_level_assembled', 'assembled', { levels: 2, postFastening: 'through', ...SPLIT, ...PAIR }),
+  // The same fastenings through the default thin posts, joined.
+  c('split_through_thin_assembled', 'assembled', { postFastening: 'through', ...SPLIT, ...thin }),
+  c('split_joiner_thin_assembled', 'assembled', { postFastening: 'joiner', ...SPLIT, ...thin }),
   c('split_paneled_assembled', 'assembled', {
     showPanels: true,
     panelSeatsInPosts: true,
@@ -168,14 +174,6 @@ export const renderCases: readonly RenderCase[] = [
   c('joined_thin_post', 'joined_post', { intermediatePostStyle: 'thin', ...SPLIT, ...JOIN }),
   c('split_joined_assembled', 'assembled', { ...SPLIT, ...JOIN }),
   c('split_thin_joined_assembled', 'assembled', { intermediatePostStyle: 'thin', ...SPLIT, ...JOIN }),
-  c('split_thin_flush_joined_assembled', 'assembled', {
-    intermediatePostStyle: 'thin',
-    intermediatePostsFlush: true,
-    postThin: 14,
-    footFlare: 0,
-    ...SPLIT,
-    ...JOIN,
-  }),
   c('joined_no_split_assembled', 'assembled', JOIN),
   // Dovetailed split plates, the seam posts joined: the two halves of a centred split are one part, turned round.
   c('dovetail_plate_a', 'plate', DOVE, 0),
@@ -186,18 +184,20 @@ export const renderCases: readonly RenderCase[] = [
   c('dovetail_grid_assembled', 'assembled', DOVE_GRID),
   c('dovetail_rebated_middle_plate', 'middle_plate', { ...DOVE, levels: 2, postFastening: 'through', postRebate: 'both' }, 0),
   c('dovetail_plain_plate', 'plate', { ...DOVE, dovetailPinD: 0, dovetailChamfer: 0 }, 0),
+  // Over the default thin posts.
+  c('dovetail_thin_assembled', 'assembled', { ...DOVE, ...thin }),
+  c('dovetail_grid_thin_assembled', 'assembled', { ...DOVE_GRID, ...thin }),
   // Per-face plate edge chamfer.
   c('chamfer_top_off_plate', 'plate', { plateChamferTop: false }),
   c('chamfer_bottom_off_plate', 'plate', { plateChamferBottom: false }),
   c('chamfer_off_assembled', 'assembled', { plateChamferTop: false, plateChamferBottom: false }),
   // The plate edge left square under the posts: corner and edge posts, a middle plate's two
-  // faces, and split plates under a joined pair of flush thin blades on their flared feet.
+  // faces, and split plates under a joined pair of thin posts.
   c('chamfer_at_posts_off_plate', 'plate', { plateChamferAtPosts: false, ...GRID }),
   c('chamfer_at_posts_off_middle_plate', 'middle_plate', { plateChamferAtPosts: false, levels: 2, postFastening: 'through' }),
   c('chamfer_at_posts_off_assembled', 'assembled', {
     plateChamferAtPosts: false,
     intermediatePostStyle: 'thin',
-    intermediatePostsFlush: true,
     postThin: 14,
     ...SPLIT,
     ...JOIN,

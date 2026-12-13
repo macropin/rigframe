@@ -23,8 +23,6 @@ import { check } from './params.js';
 
 /** How each post column is fastened to the plates. */
 export type PostFastening = 'blind' | 'through' | 'joiner';
-/** The corner posts' style; `auto` follows the intermediate posts. */
-export type CornerPostStyle = 'auto' | 'rounded' | 'thin';
 /** The intermediate posts' style. */
 export type IntermediatePostStyle = 'block' | 'thin';
 /** Which post ends seat in a rebate in the plate they meet. */
@@ -79,17 +77,8 @@ export interface RigframeParams {
   /** Chamfer across the inner corner of a rounded corner post. */
   readonly cornerInnerChamfer: number;
   /**
-   * `rounded`: the outer corner rounded to follow the plate. `thin`: an L of two
-   * `postThin` legs in the plane of the thin intermediates. `auto`: thin whenever
-   * thin intermediate posts exist, rounded otherwise.
-   */
-  readonly cornerPostStyle: CornerPostStyle;
-  /** Thin corner style: chamfer on every corner of the L. */
-  readonly cornerThinChamfer: number;
-  /**
    * Move each corner fastening column diagonally outboard by this much on each
    * axis. The post footprints stay put; the bore and its plate hole move together.
-   * Rounded corner posts only.
    */
   readonly cornerPostOutset: number;
 
@@ -98,16 +87,18 @@ export interface RigframeParams {
   readonly postsAlongWidth: number;
   /** Extra posts evenly spaced along each depth edge (left and right). */
   readonly postsAlongDepth: number;
-  /** `block`: a square block flush with the plate edge. `thin`: a narrowed blade. */
+  /**
+   * `thin` (the default): a block only `postThin` deep, flush with the plate edge,
+   * its column moved out to its middle, so it reaches less far into the box.
+   * `block`: a square block flush with the plate edge, stiffer across the wall.
+   */
   readonly intermediatePostStyle: IntermediatePostStyle;
-  /** Thin style: the blade's thickness, facing out. Also the thin corner's leg thickness. */
-  readonly postThin: number;
-  /** Thin style: seat the blade flush with the plate edge instead of centred on its footprint. */
-  readonly intermediatePostsFlush: boolean;
-  /** Thin style: height of the flared foot at each end. */
-  readonly footHeight: number;
-  /** Thin style: how far the foot flares per side, on the blade's narrow faces. */
-  readonly footFlare: number;
+  /**
+   * Thin style: how far the post reaches into the box from the plate edge. Default
+   * `postSize - cornerInnerChamfer / 2`, where a corner post's chamfer face is at
+   * its middle, so a thin post reaches in as far as the corners and no further.
+   */
+  readonly postThin?: number | undefined;
 
   // --- Fit -----------------------------------------------------------------
   /** Master fit clearance per side. Every clearance below that is left unset takes it. */
@@ -268,16 +259,10 @@ export const defaults: RigframeParams = {
   plateChamferAtPosts: true,
   postSize: 20,
   cornerInnerChamfer: 10,
-  cornerPostStyle: 'auto',
-  cornerThinChamfer: 1.5,
   cornerPostOutset: 0,
   postsAlongWidth: 0,
   postsAlongDepth: 0,
-  intermediatePostStyle: 'block',
-  postThin: 8,
-  intermediatePostsFlush: false,
-  footHeight: 22,
-  footFlare: 8,
+  intermediatePostStyle: 'thin',
   baseTolerance: 0.2,
   postRebate: 'none',
   postRebateDepth: 1.5,
@@ -342,14 +327,12 @@ export interface Dims {
   readonly postBoreD: number;
   /** Outer round of a rounded corner post: the plate corner radius (posts sit flush). */
   readonly cornerRound: number;
-  /** A flush thin intermediate's column, in from the plate edge. */
+  /** A thin intermediate's column, in from the plate edge: the middle of the post. */
   readonly flushInset: number;
-  /** The widest cut a flush intermediate column makes in a plate. */
-  readonly flushEdgeHoleD: number;
   /** A corner column, in from each outer edge. */
   readonly cornerColumnInset: number;
-  /** The widest cut a corner column makes in a plate. */
-  readonly cornerPlateHoleD: number;
+  /** The widest cut a column makes in a plate: the bolt hole, its counterbore, or the nut pocket across its corners. */
+  readonly columnPlateHoleD: number;
 }
 
 /** Feature switches derived from the parameters. */
@@ -360,9 +343,6 @@ export interface Flags {
   readonly boredThrough: boolean;
   /** Thin intermediate posts actually exist. */
   readonly thinIntermediates: boolean;
-  /** The resolved corner style is thin. */
-  readonly thinCorners: boolean;
-  readonly flushIntermediates: boolean;
   /** Post bases sink into the plate below them. */
   readonly rebateBase: boolean;
   /** Post tops sink into the plate above them. */
@@ -398,7 +378,10 @@ export function withBays(params: Partial<RigframeParams>): Partial<RigframeParam
   return { ...params, levels, boxHeight };
 }
 
-/** Fills in every optional parameter: clearances from `baseTolerance`, fastener sizes from the ISO tables. */
+/**
+ * Fills in every optional parameter: clearances from `baseTolerance`, fastener sizes
+ * from the ISO tables, a thin post's depth from the corner post.
+ */
 export function settle(params: RigframeParams): SettledParams {
   const p = params;
   // Look the tables up only when a dimension is left unset, so a size the tables
@@ -425,6 +408,7 @@ export function settle(params: RigframeParams): SettledParams {
     joinerClearance: p.joinerClearance ?? p.baseTolerance,
     panelGrooveClearance: p.panelGrooveClearance ?? p.baseTolerance,
     panelLipSize: p.panelLipSize ?? p.panelGrooveDepth / 2,
+    postThin: p.postThin ?? p.postSize - p.cornerInnerChamfer / 2,
     dovetailClearance: p.dovetailClearance ?? p.baseTolerance,
   };
 }
@@ -443,8 +427,6 @@ export function flagsOf(p: SettledParams): Flags {
     joinerMode,
     boredThrough: throughMode || joinerMode,
     thinIntermediates,
-    thinCorners: p.cornerPostStyle === 'thin' || (p.cornerPostStyle === 'auto' && thinIntermediates),
-    flushIntermediates: p.intermediatePostsFlush && thinIntermediates,
     rebateBase,
     rebateTip,
     hasRebate: rebateBase || rebateTip,
@@ -475,9 +457,8 @@ export function dimsOf(p: SettledParams, f: Flags): Dims {
     postBoreD: f.joinerMode ? joinerHexAf : f.throughMode ? tieRodHoleD : p.postHoleDiameter,
     cornerRound: p.plateCornerRadius,
     flushInset: p.postThin / 2,
-    flushEdgeHoleD: p.boltCounterbore ? p.counterboreDiameter : boltHoleD,
     cornerColumnInset: p.postSize / 2 - p.cornerPostOutset,
-    cornerPlateHoleD: Math.max(
+    columnPlateHoleD: Math.max(
       boltHoleD,
       p.boltCounterbore ? p.counterboreDiameter : 0,
       f.throughMode && p.nutPocket ? nutPocketAf / Math.cos(Math.PI / 6) : 0,
@@ -496,7 +477,7 @@ export function layoutSpecOf(p: SettledParams, f: Flags, d: Dims): LayoutSpec {
     postsAlongDepth: p.postsAlongDepth,
     splitWidths: p.splitWidths,
     splitDepths: p.splitDepths,
-    flush: f.flushIntermediates,
+    flush: f.thinIntermediates,
     flushInset: d.flushInset,
     cornerOutset: p.cornerPostOutset,
     joined: f.joinedSplitPosts,

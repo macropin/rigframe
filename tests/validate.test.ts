@@ -11,6 +11,8 @@ import { DesignError, rigframe, type RigframeParams } from '../src/index.js';
 type Case = readonly [name: string, params: Partial<RigframeParams> | Record<string, unknown>, message?: string];
 
 const THIN1 = { postsAlongWidth: 1, intermediatePostStyle: 'thin' } as const;
+/** A thin post as shallow as its bolt hole allows: no counterbore, square plate edges. */
+const THIN_SHALLOW = { ...THIN1, postThin: 8, boltCounterbore: false, plateChamferTop: false, plateChamferBottom: false } as const;
 const SPLIT = { postsAlongWidth: 1, splitWidths: [1] } as const;
 const DOVE = { ...SPLIT, splitJoint: 'dovetail' } as const;
 const GRID = { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] } as const;
@@ -38,14 +40,9 @@ const cases: readonly Case[] = [
   // 20 - √2 * 9.5 / 2 ≈ 13.28, so 12 clears and 16 cuts the seat.
   ['corner_chamfer_clears_bore', { cornerInnerChamfer: 12 }],
   ['corner_chamfer_hits_bore', { cornerInnerChamfer: 16 }, 'would cut into the bolt bore'],
-  // Flush thin intermediates: the column is postThin/2 from the edge.
-  ['flush_thin_ok', { ...THIN1, intermediatePostsFlush: true, postThin: 14 }],
-  ['flush_thin_post_too_small', { ...THIN1, intermediatePostsFlush: true, postThin: 8 }, 'breach the plate edge'],
-  ['flush_inert_on_block_ok', { postsAlongWidth: 1, intermediatePostsFlush: true }],
   // Outboard corner columns.
   ['corner_outset_ok', { cornerPostOutset: 3 }],
   ['corner_outset_negative', { cornerPostOutset: -1 }, 'cornerPostOutset must be non-negative'],
-  ['corner_outset_thin_corners', { cornerPostStyle: 'thin', cornerPostOutset: 2 }, 'requires rounded corner posts'],
   // 4 leaves the column 6 from the edge: the counterbore reaches past the R12 arc.
   ['corner_outset_breaks_corner', { cornerPostOutset: 4 }, 'break out through the rounded plate corner'],
   // 6 leaves it 4 from the edge, inside the counterbore's own radius.
@@ -154,13 +151,9 @@ const cases: readonly Case[] = [
   ],
   ['joiner_af_too_small', { postFastening: 'joiner', joinerAcrossFlats: 4 }, 'joinerAcrossFlats must exceed'],
   ['joiner_hex_too_big', { postFastening: 'joiner', joinerAcrossFlats: 20 }, 'joiner hex cut is too large'],
-  // Rounded corners pin these to the blade's hex fit (auto corners would go thin too).
-  ['joiner_thin_ok', { postFastening: 'joiner', ...THIN1, cornerPostStyle: 'rounded', postThin: 12 }],
-  [
-    'joiner_thin_too_narrow',
-    { postFastening: 'joiner', ...THIN1, cornerPostStyle: 'rounded' },
-    'postThin too small for the joiner hex cut',
-  ],
+  // The M5 joiner's hex cut is 9.70 across its corners.
+  ['joiner_thin_ok', { postFastening: 'joiner', ...THIN1 }],
+  ['joiner_thin_too_narrow', { postFastening: 'joiner', ...THIN1, postThin: 9.6 }, 'postThin too small for the bore'],
   ['joiner_single_level_only', { levels: 2, postFastening: 'joiner' }, 'multiple levels require'],
   // Multiple levels.
   ['levels_ok', { levels: 2, postFastening: 'through' }],
@@ -204,25 +197,31 @@ const cases: readonly Case[] = [
   ['thin_ok', { postsAlongWidth: 2, intermediatePostStyle: 'thin' }],
   ['thin_style_invalid', { postsAlongWidth: 1, intermediatePostStyle: 'wedge' }, 'intermediatePostStyle must be'],
   ['post_thin_too_big', { ...THIN1, postThin: 30 }, 'postThin must be between 0 and postSize'],
-  ['foot_too_tall', { ...THIN1, footHeight: 200 }, 'footHeight must be between 0 and half'],
+  ['thin_through_ok', { ...THIN1, postFastening: 'through' }],
+  ['thin_narrower_than_pilot', { ...THIN1, postThin: 4 }, 'postThin too small for the bore'],
+  // The column is postThin/2 from the edge: the 9.5 counterbore and two 1.5 edge chamfers need over 12.5.
+  ['thin_breaches_plate_edge', { ...THIN1, postThin: 12 }, 'breach the plate edge'],
+  ['thin_unchamfered_edge_ok', { ...THIN1, postThin: 12, plateChamferTop: false, plateChamferBottom: false }],
+  // With no counterbore, the widest cut is the M5 nut pocket, 9.58 across its corners.
   [
-    'thin_feet_collide',
-    { postsAlongWidth: 6, intermediatePostStyle: 'thin' },
-    'thin-post feet would collide along the width edges',
+    'thin_breaches_plate_edge_at_nut',
+    { ...THIN1, postThin: 9.5, postFastening: 'through', boltCounterbore: false, plateChamferTop: false, plateChamferBottom: false },
+    'breach the plate edge',
   ],
-  // Thin corner posts.
-  ['thin_corner_ok', { cornerPostStyle: 'thin' }],
-  ['thin_corner_through_ok', { cornerPostStyle: 'thin', postFastening: 'through' }],
-  ['corner_style_invalid', { cornerPostStyle: 'bevel' }, 'cornerPostStyle must be'],
-  ['thin_corner_post_thin_too_small', { cornerPostStyle: 'thin', postThin: 4 }, 'postThin too small for the corner bore'],
-  ['thin_corner_post_thin_too_big', { cornerPostStyle: 'thin', postThin: 25 }, 'postThin must be between 0 and postSize'],
-  ['corner_thin_chamfer_too_big', { cornerPostStyle: 'thin', cornerThinChamfer: 5 }, 'cornerThinChamfer must be'],
   [
-    'thin_corner_joiner_too_thin',
-    { cornerPostStyle: 'thin', postFastening: 'joiner' },
-    'postThin too small for the corner bore',
+    'thin_no_nut_pocket_ok',
+    { ...THIN1, postThin: 9.5, postFastening: 'through', boltCounterbore: false, nutPocket: false, plateChamferTop: false, plateChamferBottom: false },
   ],
-  ['thin_corner_joiner_ok', { cornerPostStyle: 'thin', postFastening: 'joiner', postThin: 14 }],
+  // Left unset, postThin is postSize - cornerInnerChamfer/2: 13.5 here, short of the 9.5
+  // counterbore and two 2.5 edge chamfers. The message says where the depth came from, and
+  // offers the block style, which the default thin one may surprise.
+  [
+    'thin_from_corner_breaches_plate_edge',
+    { ...THIN1, plateEdgeChamfer: 2.5, cornerInnerChamfer: 13 },
+    "breach the plate edge or its chamfer (need postThin > the widest plate cut + 2 * plateEdgeChamfer) (unset, postThin is postSize - cornerInnerChamfer / 2; or set intermediatePostStyle: 'block')",
+  ],
+  ['thin_from_corner_block_ok', { postsAlongWidth: 1, intermediatePostStyle: 'block', plateEdgeChamfer: 2.5, cornerInnerChamfer: 13 }],
+  ['thin_given_clears_plate_edge_ok', { ...THIN1, plateEdgeChamfer: 2.5, cornerInnerChamfer: 13, postThin: 15 }],
   // Wall panels.
   ['flush_ok', { panelSeatsInPosts: true, grooveFront: true, showPanels: true }],
   ['grooves_need_seats', { grooveFront: true }, 'wall panels require panelSeatsInPosts'],
@@ -232,17 +231,9 @@ const cases: readonly Case[] = [
     'panelGrooveDepth must be between 0 and the plate thickness',
   ],
   ['groove_width_zero', { panelSeatsInPosts: true, panelGrooveWidth: 0 }, 'panelGrooveWidth must be positive'],
-  [
-    'flush_thin_invalid',
-    { panelSeatsInPosts: true, ...THIN1 },
-    'does not support thin intermediate posts',
-  ],
+  ['flush_thin_ok', { panelSeatsInPosts: true, ...THIN1, grooveFront: true, showPanels: true }],
+  ['flush_thin_lip_ok', { panelSeatsInPosts: true, ...THIN1, grooveFront: true, showPanels: true, panelLip: true }],
   ['flush_thin_style_no_posts_ok', { panelSeatsInPosts: true, intermediatePostStyle: 'thin', grooveFront: true }],
-  [
-    'flush_thin_corners_invalid',
-    { panelSeatsInPosts: true, cornerPostStyle: 'thin', grooveFront: true },
-    'does not support thin corner posts',
-  ],
   ['flush_cover_too_big', { panelSeatsInPosts: true, panelCover: 10 }, 'panelCover + panelGrooveWidth must fit'],
   [
     'panel_clearance_negative',
@@ -270,6 +261,24 @@ const cases: readonly Case[] = [
     { panelSeatsInPosts: true, panelLip: true, panelLipSize: 3.5, cornerInnerChamfer: 13 },
     "would break out through the corner post's inner chamfer",
   ],
+  // A thin post 8 deep, no counterbore and square plate edges: the groove reaches 3 + 3,
+  // and the lip recess 2 more.
+  ['thin_groove_in_post_ok', { ...THIN_SHALLOW, panelSeatsInPosts: true, grooveFront: true, panelCover: 3 }],
+  [
+    'thin_groove_past_post',
+    { ...THIN_SHALLOW, panelSeatsInPosts: true, grooveFront: true, panelCover: 3, panelLip: true },
+    'the panel groove must fit within postThin',
+  ],
+  // A 5.5 groove into a 20 post's side stops 4.5 from its column, inside the counterbore's radius.
+  [
+    'block_groove_beside_column_ok',
+    { postsAlongWidth: 1, intermediatePostStyle: 'block', panelSeatsInPosts: true, grooveFront: true, panelGrooveDepth: 5.5 },
+  ],
+  [
+    'thin_groove_reaches_column',
+    { ...THIN1, panelSeatsInPosts: true, grooveFront: true, panelGrooveDepth: 5.5 },
+    'a groove would reach the column',
+  ],
   // Plate splits.
   ['split_ok', SPLIT],
   ['split_depth_ok', { postsAlongDepth: 1, splitDepths: [1] }],
@@ -281,16 +290,8 @@ const cases: readonly Case[] = [
   ['split_through_ok', { ...SPLIT, postFastening: 'through' }],
   ['split_through_levels_ok', { ...SPLIT, levels: 2, postFastening: 'through' }],
   ['split_joiner_ok', { ...SPLIT, postFastening: 'joiner' }],
-  // A split thin intermediate left a pair needs footless blades.
-  ['split_thin_ok', { ...SPLIT, intermediatePostStyle: 'thin', footFlare: 0, splitPostsJoined: false }],
-  [
-    'split_thin_flush_ok',
-    { ...SPLIT, intermediatePostStyle: 'thin', intermediatePostsFlush: true, postThin: 14, footFlare: 0 },
-  ],
-  ['split_thin_feet_collide', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: false }, 'flared feet would collide'],
-  // Joining the pair, the default, leaves no twin for a foot to collide with.
-  ['split_thin_joined_feet_ok', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: true }],
-  ['split_thin_default_feet_ok', { ...SPLIT, intermediatePostStyle: 'thin' }],
+  ['split_thin_ok', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: false }],
+  ['split_thin_joined_ok', { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: true }],
   ['split_joined_ok', { ...SPLIT, splitPostsJoined: true }],
   [
     'split_joined_grid_ok',

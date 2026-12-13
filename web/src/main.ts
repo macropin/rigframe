@@ -633,10 +633,15 @@ function numberControl(field: NumberField): Control {
 }
 
 /** What an empty optional field takes, in its help and in its tag. */
-const AUTO_SOURCE: Record<AutoField['from'], string> = { iso: 'auto', base: 'the base tolerance', groove: 'half the groove depth' };
-const AUTO_TAG: Record<AutoField['from'], string> = { iso: 'auto · ISO', base: 'auto · base', groove: 'auto · ½ groove' };
+const AUTO_SOURCE: Record<AutoField['from'], string> = {
+  iso: 'auto',
+  base: 'the base tolerance',
+  groove: 'half the groove depth',
+  corner: "the corner posts' reach",
+};
+const AUTO_TAG: Record<AutoField['from'], string> = { iso: 'auto · ISO', base: 'auto · base', groove: 'auto · ½ groove', corner: 'auto · corner' };
 
-/** A number box that may be left empty, for the ISO figure, the base tolerance or half the groove depth. */
+/** A number box that may be left empty, for the ISO figure, the base tolerance, half the groove depth or the corner's reach. */
 function autoControl(field: AutoField): Control {
   const id = `param-${field.name}`;
   const row = fieldRow(field, id, 'auto');

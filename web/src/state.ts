@@ -70,8 +70,8 @@ function applying(field: Field, value: Value, c: Context): Value | undefined {
 }
 
 /**
- * Which changes apply. Whether one applies can turn on another (a thin corner on
- * thin intermediates, which need intermediates), so this settles over a few passes.
+ * Which changes apply. Whether one applies can turn on another (the thin post depth
+ * on the thin style, which needs intermediates), so this settles over a few passes.
  */
 export function resolve(changes: Changes): Resolved {
   let applied: Changes = { ...changes };

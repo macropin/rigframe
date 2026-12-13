@@ -44,7 +44,7 @@ A bigger box than the defaults, an extra post mid-span on the front and back edg
 end keyed into its plate (`postRebate: 'both'`): each end seats in a shallow pocket cut to its own
 outline, and the post grows a spigot to fill it, so the box is still exactly `boxHeight` tall.
 
-![Exploded view of a larger keyed box: two plates lift off four rounded corner posts and two mid-span block posts, a shallow rebate pocket cut to each post's outline in the bottom plate](minimal/media/minimal.png)
+![Exploded view of a larger keyed box: two plates lift off four rounded corner posts and two mid-span thin posts, a shallow rebate pocket cut to each post's outline in the bottom plate](minimal/media/minimal.png)
 
 ```ts
 import { rigframe } from 'rigframe';
@@ -58,7 +58,7 @@ export default () => frame.assemblyShape(frame.params.explodeGap);
 
 See [custom-deck/README.md](custom-deck/README.md).
 
-![The custom deck box: an oversized deck split at mid-width, carrying two device windows with counterbored ear holes and a vent grid behind each, on a floor-sized frame of rounded corner posts and joined mid-span blades](custom-deck/media/assembled.png)
+![The custom deck box: an oversized deck split at mid-width in a dovetail seam, carrying two device windows with counterbored ear holes and a vent grid behind each, on a floor-sized frame of rounded corner posts and joined mid-span thin posts](custom-deck/media/assembled.png)
 
 ## The pattern
 

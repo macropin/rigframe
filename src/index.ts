@@ -17,7 +17,6 @@ export {
   layoutSpecOf,
   panelSpecOf,
   settle,
-  type CornerPostStyle,
   type Dims,
   type Flags,
   type IntermediatePostStyle,
@@ -75,7 +74,7 @@ export {
   type PinChannel,
   type Tabs,
 } from './dovetail.js';
-export { centredRect, cornerAngle, cornerPostProfile, placeProfile, thinCornerProfile } from './profiles.js';
+export { centredRect, cornerAngle, cornerPostProfile, placeProfile } from './profiles.js';
 export { boxBetween, common, cutTools, fuseSolids, prism, single } from './solid.js';
 export { chamferedSlab, chamferedSlabVolume, type SlabSpec, type SquareUnder } from './slab.js';
 export {
@@ -94,16 +93,7 @@ export {
   type RecessSpec,
 } from './fasteners.js';
 export { plate, plateTools, type PlateJoint, type PlateRebates, type PlateSpec } from './plate.js';
-export {
-  blockPost,
-  cornerPost,
-  thinCornerPost,
-  thinPost,
-  type BlockPostSpec,
-  type CornerPostSpec,
-  type ThinCornerPostSpec,
-  type ThinPostSpec,
-} from './post.js';
+export { blockPost, cornerPost, type BlockPostSpec, type CornerPostSpec } from './post.js';
 export { panel } from './panel.js';
 export {
   partColours,

@@ -75,11 +75,10 @@ renders.
 
 - **Plates** with rounded corners and an outer-edge chamfer on either face, counterbored bolt holes
   or hex nut pockets, panel grooves and post rebates.
-- **Corner posts** shaped to the corner — rounded to follow the plate with a chamfered inner
-  corner, or a thin L in the plane of the blades — with columns that can move outboard
-  (`cornerPostOutset`).
-- **Intermediate posts** along any edge, as blocks or thin blades with flared feet, optionally flush
-  with the edge.
+- **Corner posts** rounded to follow the plate, with a chamfered inner corner and columns that can
+  move outboard (`cornerPostOutset`).
+- **Intermediate posts** along any edge: thin, reaching in no further than the corners so the box
+  holds more, and still seating its panels; or stiffer blocks.
 - **Fasteners** sized together from ISO tables for `boltDiameter`: blind bolts, one pass-through
   tie-rod per column (optionally inverted), or two cap bolts meeting a hex joiner.
 - **Multiple levels**: N+1 plates and N tiers, in equal bays or `bayHeights` of your own.

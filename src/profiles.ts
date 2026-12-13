@@ -9,7 +9,7 @@
  * The same outlines are extruded into the posts and, grown by a clearance, cut as
  * the rebate pockets the posts seat in, so a pocket can't disagree with its post.
  */
-import { Outline, type Point } from './outline.js';
+import { Outline } from './outline.js';
 
 /**
  * A rounded corner post: a square of side `s` with the outer corner (at the local
@@ -24,34 +24,6 @@ export function cornerPostProfile(s: number, c: number, r: number): Outline {
   if (c > 0) outline.lineTo([s, s - c]).lineTo([s - c, s]);
   else outline.lineTo([s, s]);
   return outline.lineTo([0, s]).lineTo([0, r]).arcTo([r, r], [r, 0], 'ccw').close();
-}
-
-/**
- * A thin corner post: two legs `t` thick butted into an L, inset from the box's
- * outer corner so each leg lies in the plane of a thin blade on that edge. A blade
- * of thickness `t` centred on its footprint has its outer face (s - t)/2 in from
- * the edge, so the L's outer corner is at [off, off] with off = (s - t)/2 and the
- * legs run out to the footprint edge s. The bolt column stays at the footprint
- * centre, where the two blades' centre lines cross. Every corner, the re-entrant
- * one included, is chamfered by `ch`.
- */
-export function thinCornerProfile(s: number, t: number, ch: number): Outline {
-  const off = (s - t) / 2;
-  const points: Point[] = [
-    [off + ch, off],
-    [s - ch, off],
-    [s, off + ch],
-    [s, off + t - ch],
-    [s - ch, off + t],
-    [off + t + ch, off + t],
-    [off + t, off + t + ch],
-    [off + t, s - ch],
-    [off + t - ch, s],
-    [off + ch, s],
-    [off, s - ch],
-    [off, off + ch],
-  ];
-  return Outline.polygon(points);
 }
 
 /** A rectangle `sx` by `sy` centred on the footprint centre [s/2, s/2]. */

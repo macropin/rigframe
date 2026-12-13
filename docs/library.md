@@ -58,9 +58,9 @@ built. Nothing is built until a part is asked for, and each part is built once p
 
 | Member | What it is |
 | --- | --- |
-| `params` | Every parameter, the optional ones settled to the values the geometry reads (an ISO lookup, a clearance from `baseTolerance`) |
-| `dims` | Values derived from them: `bayHeights`, `postHeight`, `boltHoleD`, `nutPocketAf`, `joinerHexAf`, `postBoreD`, `cornerPlateHoleD`, … |
-| `flags` | The switches the geometry reads: `throughMode`, `thinCorners`, `hasRebate`, `joinedSplitPosts`, … |
+| `params` | Every parameter, the optional ones settled to the values the geometry reads (an ISO lookup, a clearance from `baseTolerance`, a thin post's depth from the corner) |
+| `dims` | Values derived from them: `bayHeights`, `postHeight`, `boltHoleD`, `nutPocketAf`, `joinerHexAf`, `postBoreD`, `columnPlateHoleD`, … |
+| `flags` | The switches the geometry reads: `throughMode`, `thinIntermediates`, `hasRebate`, `joinedSplitPosts`, … |
 | `layout` | The post layout, as every function in [`layout.ts`](../src/layout.ts) takes it |
 | `fastenerCenters` | Every fastening column, `[x, y]` |
 | `placements` | Every post part and where it stands, a joined pair as one |
@@ -76,7 +76,7 @@ Each part is a brepjs `ValidSolid`, built as it prints.
 | --- | --- |
 | `plate(role, index?)` | A plate by its place in the stack — `'bottom'`, `'top'` or `'middle'` — and sub-plate `index` of a split |
 | `post(h?)` | A corner post in the active style, its rounded corner at the origin |
-| `thinPost(h?)` | A thin blade post, as on a front or back edge |
+| `thinPost(h?)` | A thin post, as on a front or back edge |
 | `joinedPost(h?)` | The part a joined split pair becomes |
 | `placedPost(placement, h?)` | The post a placement stands, in plate coordinates, the panel grooves cut into it |
 | `bayPanels(level?)`, `panelPart(panel)` | A bay's panels, and one panel built centred on the origin, its flush body or lips fused on |
@@ -207,7 +207,7 @@ The layout functions are pure arithmetic and take the same `LayoutSpec` (`frame.
 cutouts against them, and check them clear, rather than measuring.
 
 ```ts
-const keepOut = frame.dims.cornerPlateHoleD / 2 + 3;
+const keepOut = frame.dims.columnPlateHoleD / 2 + 3;
 for (const [x, y] of frame.fastenerCenters) {
   if (Math.hypot(x - at[0], y - at[1]) < keepOut + holeRadius) throw new Error('too close to a column');
 }
@@ -259,9 +259,9 @@ Everything the frame is built from is exported, for parts the frame doesn't make
 | `platePocket(spec)` | One plate fastener: the through hole and a counterbore or nut pocket, optionally bridged |
 | `bridgedRecess(spec)` | Any recess with bridging steps in its roof |
 | `postPocket(h, bore)` | A post column: blind pilot holes, a through hole, or a hex joiner cut |
-| `blockPost`, `cornerPost`, `thinCornerPost`, `thinPost` | The posts, in their footprint frame |
+| `blockPost`, `cornerPost` | The posts, in their footprint frame: a block, narrowed for a thin post, and a corner |
 | `panel(size)` | A panel, centred |
-| `Outline`, `cornerPostProfile`, `thinCornerProfile`, `centredRect`, `placeProfile` | Exact 2D profiles: area, bounds, rigid moves, the mitred offset a rebate is cut to |
+| `Outline`, `cornerPostProfile`, `centredRect`, `placeProfile` | Exact 2D profiles: area, bounds, rigid moves, the mitred offset a rebate is cut to |
 | `cutTools`, `fuseSolids`, `common`, `prism`, `boxBetween`, `single` | Boolean and solid helpers |
 | `isoScrew`, `isoNut` | The ISO 4762 screw and ISO 4032 nut figures for a size |
 

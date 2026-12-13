@@ -25,7 +25,6 @@ import {
   rigframe,
   roundHole,
   supportStep,
-  thinCornerProfile,
   type BoreSpec,
   type RigframeParams,
 } from '../src/index.js';
@@ -172,7 +171,7 @@ describe('wall panels', () => {
   });
 
   test('wall grooves are cut through every post they meet', () => {
-    const frame = rigframe({ ...panelParams, postsAlongWidth: 1 });
+    const frame = rigframe({ ...panelParams, postsAlongWidth: 1, intermediatePostStyle: 'block' });
     const placements = frame.placements;
     const panels = frame.placePanels(0);
     assert.equal(panels.length, 2, 'the intermediate divides the front wall');
@@ -182,6 +181,41 @@ describe('wall panels', () => {
     const s = 22;
     const pilot = circle(frame.params.postHoleDiameter) * 2 * frame.params.boltEngagement;
     near(vol(grooved), s * s * frame.dims.postHeight - pilot - 2 * 4 * 3 * frame.dims.postHeight);
+  });
+
+  describe('in thin posts', () => {
+    const thinParams: Partial<RigframeParams> = {
+      ...panelParams,
+      postsAlongWidth: 1,
+      postsAlongDepth: 1,
+      intermediatePostStyle: 'thin',
+      grooveBack: true,
+      grooveLeft: true,
+      grooveRight: true,
+    };
+
+    for (const lip of [false, true]) {
+      test(`every panel seats clear of the thin posts and the plates${lip ? ', locked' : ''}`, () => {
+        const frame = rigframe({ ...thinParams, panelLip: lip });
+        const others = [...frame.placePlates(0), ...frame.placePosts(frame.tierZ(0))];
+        for (const panel of frame.placePanels(0)) {
+          for (const part of others) empty(shared(panel.shape, part.shape), `${panel.name} ∩ ${part.name}`);
+        }
+      });
+    }
+
+    test('a thin post stands flush with the edge, its column in its middle, a groove cut each side', () => {
+      const frame = rigframe(thinParams);
+      const pl = frame.placements.find((p) => p.kind === 'edge' && p.y < 82.5)!;
+      const t = frame.params.postThin;
+      const h = frame.dims.postHeight;
+      near(pl.y, t / 2);
+      const grooved = frame.placedPost(pl);
+      const b = getBounds(grooved);
+      nearAll([b.yMin, b.yMax], [0, t]);
+      const pilot = circle(frame.params.postHoleDiameter) * 2 * frame.params.boltEngagement;
+      near(vol(grooved), 22 * t * h - pilot - 2 * 4 * 3 * h);
+    });
   });
 });
 
@@ -225,13 +259,65 @@ describe('corner posts', () => {
     empty(outside(cbore, prism(plateOutline(), 0, 8)), 'counterbore outside the plate');
   });
 
-  test('the thin L profile: inset legs less their overlap and the net chamfers', () => {
-    const t = 8;
-    const ch = 1.5;
-    const off = (s - t) / 2;
-    const post = prism(thinCornerProfile(s, t, ch).drawing(), 0, h);
-    nearAll(size(post), [s - off, s - off, h]);
-    near(vol(post), (2 * (s - off) * t - t * t - 2 * ch * ch) * h);
+});
+
+// ---------------------------------------------------------------------------
+// Thin posts
+// ---------------------------------------------------------------------------
+
+describe('thin posts', () => {
+  // A corner post's chamfer face is postSize - cornerInnerChamfer/2 in from each edge at its
+  // middle. Left unset, postThin takes that depth, so a thin post reaches in as far as the
+  // corners and no further.
+  const room = (params: Partial<RigframeParams>) => {
+    const frame = rigframe({ postsAlongWidth: 1, postsAlongDepth: 1, ...params });
+    const z0 = frame.tierZ(0);
+    const payload = (i: number) => boxBetween(i, i, z0, 240 - i, 165 - i, z0 + frame.dims.postHeight);
+    const posts = frame.placePosts(z0).map((post, i) => ({ ...post, at: frame.placements[i]!.kind }));
+    return { frame, payload, posts };
+  };
+
+  test('left unset, postThin follows the corner: a payload that far in touches the corner and thin posts at once', () => {
+    for (const corner of [{}, { cornerInnerChamfer: 6 }, { postSize: 24, cornerInnerChamfer: 8 }]) {
+      const label = JSON.stringify(corner);
+      const { frame, payload, posts } = room({ intermediatePostStyle: 'thin', ...corner });
+      const { postSize: s, cornerInnerChamfer: c, postThin: t } = frame.params;
+      assert.equal(t, s - c / 2, `${label}: postThin`);
+      for (const post of posts) empty(shared(post.shape, payload(t)), `${label}: ${post.name} ∩ payload`);
+      for (const at of ['corner', 'edge'] as const) {
+        const meets = posts.some((post) => post.at === at && shared(post.shape, payload(t - 0.5)) > EMPTY);
+        assert.ok(meets, `${label}: a payload any bigger meets a ${at} post`);
+      }
+    }
+  });
+
+  test('thin is the default style', () => {
+    const { frame } = room({});
+    assert.equal(frame.params.intermediatePostStyle, 'thin');
+    assert.ok(frame.flags.thinIntermediates);
+  });
+
+  test('a postThin given is kept', () => {
+    assert.equal(room({ intermediatePostStyle: 'thin', postThin: 17 }).frame.params.postThin, 17);
+  });
+
+  test('block intermediates reach postSize in, past the corners', () => {
+    const { payload, posts } = room({ intermediatePostStyle: 'block' });
+    for (const post of posts) empty(shared(post.shape, payload(20)), `${post.name} ∩ payload`);
+    const meets = (at: string) => posts.some((post) => post.at === at && shared(post.shape, payload(19.5)) > EMPTY);
+    assert.ok(meets('edge'), 'a payload any bigger meets a block post');
+    assert.ok(!meets('corner'), 'but not a corner post');
+  });
+
+  test("a thin column's widest plate cut stays inside the plate edge and clear of its chamfer", () => {
+    for (const postFastening of ['blind', 'through', 'joiner'] as const) {
+      const frame = rigframe({ postsAlongWidth: 1, intermediatePostStyle: 'thin', postFastening });
+      const pl = frame.placements.find((p) => p.kind === 'edge' && p.y < 82.5)!;
+      const cut = translate(roundHole(frame.dims.columnPlateHoleD, 0, 8), [pl.x, pl.y, 0]);
+      empty(outside(cut, prism(plateOutline(), 0, 8)), `${postFastening}: cut outside the plate`);
+      const band = boxBetween(0, 0, 0, 240, frame.params.plateEdgeChamfer, 8);
+      empty(shared(cut, band), `${postFastening}: cut ∩ the edge chamfer`);
+    }
   });
 });
 
@@ -563,9 +649,19 @@ describe('the frame', () => {
     ['through, split', { postFastening: 'through', ...SPLIT }],
     ['joiner, split', { postFastening: 'joiner', ...SPLIT }],
     ['through, split and joined', { postFastening: 'through', ...SPLIT, splitPostsJoined: true }],
+    ['through, thin posts', { postFastening: 'through', postsAlongWidth: 2, intermediatePostStyle: 'thin' }],
     [
-      'through, flush thin blades',
-      { postFastening: 'through', postsAlongWidth: 2, intermediatePostStyle: 'thin', intermediatePostsFlush: true, postThin: 14 },
+      'through, thin posts and panels',
+      {
+        postFastening: 'through',
+        postsAlongWidth: 2,
+        intermediatePostStyle: 'thin',
+        plateThickness: 10,
+        panelSeatsInPosts: true,
+        grooveFront: true,
+        panelLip: true,
+        showPanels: true,
+      },
     ],
     ['through, grid split', { postFastening: 'through', postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }],
     ['through, dovetail split', { postFastening: 'through', ...SPLIT, splitJoint: 'dovetail' }],
@@ -580,7 +676,7 @@ describe('the frame', () => {
     ['stock', {}],
     ['rebated both ends', { postRebate: 'both' }],
     ['rebated, thin posts', { postRebate: 'both', postsAlongWidth: 2, postsAlongDepth: 1, intermediatePostStyle: 'thin' }],
-    ['rebated, thin corners', { postRebate: 'both', cornerPostStyle: 'thin' }],
+    ['rebated, thin posts, walled', { postRebate: 'both', postsAlongWidth: 1, intermediatePostStyle: 'thin', panelSeatsInPosts: true, grooveFront: true }],
     ['rebated, corners only', { postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 }],
     ['rebated, two levels', { postRebate: 'both', levels: 2, postFastening: 'through' }],
     ['rebated, split and joined', { postRebate: 'both', ...SPLIT, splitPostsJoined: true }],
@@ -605,14 +701,19 @@ describe('the frame', () => {
     near(rigframe({ postRebate: 'both' }).rebateEngagement(), 8 * cornerArea * 1.5);
   });
 
-  test('rebated ends fill their pockets: corners and joined pairs', () => {
-    const joinedArea = 2 * 20 * 20 - 2 * pilot;
-    near(rigframe({ postRebate: 'both', ...SPLIT, splitPostsJoined: true }).rebateEngagement(), (8 * cornerArea + 4 * joinedArea) * 1.5);
-  });
+  // A joined pair is two posts wide and as deep as one: 15 for thin, 20 for block.
+  for (const [style, depth] of [['thin', 15], ['block', 20]] as const) {
+    test(`rebated ends fill their pockets: corners and joined ${style} pairs`, () => {
+      const joinedArea = 2 * 20 * depth - 2 * pilot;
+      const frame = rigframe({ postRebate: 'both', ...SPLIT, splitPostsJoined: true, intermediatePostStyle: style });
+      near(frame.rebateEngagement(), (8 * cornerArea + 4 * joinedArea) * 1.5);
+    });
+  }
 
   test('rebated ends fill their pockets: the minimal example', () => {
+    // Its mid-span posts take the default thin style: 20 wide, 15 deep.
     const frame = rigframe({ boxWidth: 320, boxDepth: 240, boxHeight: 200, postsAlongWidth: 1, postRebate: 'both' });
-    near(frame.rebateEngagement(), (4 * cornerArea + 2 * (400 - pilot)) * 2 * 1.5);
+    near(frame.rebateEngagement(), (4 * cornerArea + 2 * (20 * 15 - pilot)) * 2 * 1.5);
     empty(frame.postSeating(), 'posts ∩ plates');
   });
 
@@ -627,8 +728,8 @@ describe('the frame', () => {
 // ---------------------------------------------------------------------------
 
 describe('a plate on another footprint', () => {
-  // The custom-deck example's frame: an oversized deck over a split, joined,
-  // inverted pass-through frame with every post end rebated.
+  // The custom-deck example's frame: an oversized deck over a split, dovetailed,
+  // joined, inverted pass-through frame with every post end rebated.
   const frame = rigframe({
     boxWidth: 355,
     boxDepth: 242,
@@ -636,14 +737,12 @@ describe('a plate on another footprint', () => {
     plateCornerRadius: 20,
     postSize: 27,
     cornerInnerChamfer: 20,
-    cornerPostStyle: 'rounded',
     cornerPostOutset: 2,
     postsAlongWidth: 1,
     intermediatePostStyle: 'thin',
-    intermediatePostsFlush: true,
     postThin: 15,
-    footHeight: 0,
     splitWidths: [1],
+    splitJoint: 'dovetail',
     splitPostsJoined: true,
     postFastening: 'through',
     throughBoltInverted: true,
@@ -657,12 +756,32 @@ describe('a plate on another footprint', () => {
   );
   const posts = frame.placePosts(frame.tierZ(0));
 
-  test('its sub-plates meet at the frame seam and cover the deck', () => {
+  const p = frame.params;
+  const seam = frame.regions[0]![2];
+
+  test('its sub-plates interlock at the frame seam and cover the deck', () => {
     const [a, b] = decks.map((d) => getBounds(d));
-    near(a!.xMax, frame.regions[0]![2]);
-    near(b!.xMin, frame.regions[0]![2]);
+    // Each half's tabs reach across the seam line by half their depth, less the clearance.
+    const tabs = p.dovetailDepth / 2 - p.dovetailClearance;
+    near(a!.xMax, seam + tabs);
+    near(b!.xMin, seam - tabs);
     near(a!.xMin, -ox);
     near(b!.xMax, deck.width - ox);
+  });
+
+  test("its halves do not touch, and pulled taut a pin the deck's depth long clears both", () => {
+    const [a, b] = [decks[0]!, decks[1]!];
+    empty(shared(a, b), 'deck halves');
+    const play = (2 * p.dovetailClearance) / Math.sin((p.dovetailAngle * Math.PI) / 180);
+    const taut = translate(b, [play, 0, 0]);
+    empty(shared(a, taut), 'deck halves pulled taut');
+    const pin = translate(cylinder(p.dovetailPinD / 2, deck.depth + 2, { at: [0, 0, 0], axis: [0, 1, 0] }), [
+      seam + play / 2,
+      -oy - 1,
+      p.boxHeight - t / 2,
+    ]);
+    empty(shared(pin, a), 'pin ∩ deck-0');
+    empty(shared(pin, taut), 'pin ∩ deck-1');
   });
 
   test('every post seats in it', () => {

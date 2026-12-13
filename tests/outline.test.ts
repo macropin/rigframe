@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { cornerPostProfile, Outline, placeProfile, thinCornerProfile } from '../src/index.js';
+import { cornerPostProfile, Outline, placeProfile } from '../src/index.js';
 
 const near = (a: number, b: number, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} ≈ ${b}`);
 
@@ -72,15 +72,6 @@ describe('post profiles', () => {
   test('a rounded corner as big as the post is a quarter disc and a square', () => {
     const p = cornerPostProfile(20, 0, 20);
     near(p.area(), (Math.PI * 400) / 4);
-  });
-
-  test('thin L: two inset legs less their overlap, five convex chamfers and one re-entrant', () => {
-    const t = 8;
-    const ch = 1.5;
-    const off = (s - t) / 2;
-    const p = thinCornerProfile(s, t, ch);
-    near(p.area(), 2 * (s - off) * t - t * t - 2 * ch * ch);
-    assert.deepEqual(p.bounds(), { xMin: off, xMax: s, yMin: off, yMax: s });
   });
 
   test('placed: turned about the footprint centre, then moved', () => {

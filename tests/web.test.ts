@@ -143,16 +143,22 @@ describe('the state', () => {
     assert.deepEqual(resolve({ grooveFront: true, panelFlush: true }).applied, {});
     // A split only at a post that exists.
     assert.deepEqual(resolve({ postsAlongWidth: 2, splitWidths: [1, 3] }).applied, { postsAlongWidth: 2, splitWidths: [1] });
-    // A thin style with no intermediate posts leaves the corners rounded, so the thin
-    // corner's chamfer doesn't apply either.
-    assert.deepEqual(resolve({ intermediatePostStyle: 'thin', cornerThinChamfer: 1 }).applied, {});
-    assert.deepEqual(resolve({ intermediatePostStyle: 'thin', cornerThinChamfer: 1, postsAlongWidth: 1 }).applied, {
+    // A thin style needs intermediate posts, and its depth the thin style.
+    assert.deepEqual(resolve({ intermediatePostStyle: 'thin', postThin: 12 }).applied, {});
+    assert.deepEqual(resolve({ intermediatePostStyle: 'thin', postThin: 12, postsAlongWidth: 1 }).applied, {
       intermediatePostStyle: 'thin',
-      cornerThinChamfer: 1,
+      postThin: 12,
       postsAlongWidth: 1,
     });
     // The counterbore clearance only while the counterbore diameter is looked up.
     assert.deepEqual(resolve({ counterboreClearance: 2, counterboreDiameter: 12 }).applied, { counterboreDiameter: 12 });
+  });
+
+  test('an empty thin post depth follows the corner, and is not sent', () => {
+    const { applied, context } = resolve({ postsAlongWidth: 1, intermediatePostStyle: 'thin', cornerInnerChamfer: 6 });
+    assert.equal(fields.find((f) => f.name === 'postThin')?.kind, 'auto');
+    assert.equal(context.settled?.postThin, 17);
+    assert.ok(!('postThin' in applied));
   });
 
   test('bay heights set the levels and the height, which are then not sent', () => {

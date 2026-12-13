@@ -34,7 +34,7 @@ export interface LayoutSpec {
   readonly splitWidths?: readonly number[];
   /** 1-based indices of the depth-edge posts that split the plate (cutting across Y). */
   readonly splitDepths?: readonly number[];
-  /** Move the intermediate columns out to `flushInset` from the edge (flush thin blades). */
+  /** Move the intermediate columns out to `flushInset` from the edge (thin posts). */
   readonly flush?: boolean;
   readonly flushInset?: number;
   /** Move the four corner columns diagonally outboard by this much on each axis. */
@@ -141,7 +141,7 @@ function seamAxis(c0: number, c1: number, n: number, splits: readonly number[]):
  * posts, then the clusters.
  *
  * `flush` moves the intermediate columns out to `flushInset` from the outer edge,
- * which seats a thin blade centred on its column flush with the plate edge. The
+ * which seats a thin post, centred on its column, flush with the plate edge. The
  * corners never move here (see `postCenters` for their outset).
  */
 export function postLayout(spec: LayoutSpec): LayoutPost[] {

@@ -90,7 +90,7 @@ describe('bill of materials', () => {
 describe('printable parts', () => {
   const cases: [string, Partial<RigframeParams>, Record<string, number>][] = [
     ['default', {}, { plate: 2, 'corner-post': 4 }],
-    ['thin', { postsAlongWidth: 2, intermediatePostStyle: 'thin' }, { plate: 2, 'corner-post': 4, 'blade-post': 4 }],
+    ['thin', { postsAlongWidth: 2, intermediatePostStyle: 'thin' }, { plate: 2, 'corner-post': 4, 'thin-post': 4 }],
     // The front corner posts carry the front panel's groove; the back ones don't.
     [
       'a front panel',
@@ -108,7 +108,8 @@ describe('printable parts', () => {
     ],
     // The two halves of a centred split are the same part turned round.
     ['split', SPLIT, { plate: 4, 'corner-post': 4, 'joined-post': 2 }],
-    ['split pairs', { ...SPLIT, splitPostsJoined: false }, { plate: 4, 'corner-post': 4, post: 4 }],
+    // A block post is just a post.
+    ['split pairs', { ...SPLIT, intermediatePostStyle: 'block', splitPostsJoined: false }, { plate: 4, 'corner-post': 4, post: 4 }],
     // So are a dovetailed pair's, and the top and bottom plates stay one part.
     ['dovetail split', { ...SPLIT, splitJoint: 'dovetail' }, { plate: 4, 'corner-post': 4, 'joined-post': 2 }],
     [
@@ -121,11 +122,11 @@ describe('printable parts', () => {
       { ...SPLIT, intermediatePostStyle: 'thin', splitPostsJoined: true },
       { plate: 4, 'corner-post': 4, 'joined-post': 2 },
     ],
-    // An off-centre split: two different sub-plates, and a plain blade beside the joined one.
+    // An off-centre split: two different sub-plates, and a plain thin post beside the joined one.
     [
-      'split joined + plain blade',
+      'split joined + plain thin post',
       { postsAlongWidth: 2, splitWidths: [1], intermediatePostStyle: 'thin', splitPostsJoined: true },
-      { 'plate-0': 2, 'plate-1': 2, 'corner-post': 4, 'blade-post': 2, 'joined-post': 2 },
+      { 'plate-0': 2, 'plate-1': 2, 'corner-post': 4, 'thin-post': 2, 'joined-post': 2 },
     ],
     // Each bay's posts are their own height.
     [
@@ -146,7 +147,7 @@ describe('printable parts', () => {
     [
       'walls and intermediates',
       { ...WALLS, postsAlongWidth: 1, postsAlongDepth: 1, showPanels: true },
-      { plate: 2, 'corner-post': 4, post: 4, 'panel-a': 4, 'panel-b': 4 },
+      { plate: 2, 'corner-post': 4, 'thin-post': 4, 'panel-a': 4, 'panel-b': 4 },
     ],
     // Front and back panels are one part turned round, as are the sides, lips and all.
     ['locked walls', { ...WALLS, panelLip: true, showPanels: true }, { plate: 2, 'corner-post': 4, 'panel-a': 2, 'panel-b': 2 }],

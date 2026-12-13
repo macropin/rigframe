@@ -10,10 +10,11 @@
  * fastening column. Then it takes its own cutouts: a window and four counterbored
  * ear holes for each device face, and a vent grid behind each.
  *
- * Both plates are wider than a print bed, so they split across the width; the
- * mid-span posts the split doubles are joined back into one part spanning the seam,
- * which ties the two halves together. The pass-through columns are inverted — every
- * bolt drops in from the deck — and every post end is rebated into its plate.
+ * Both plates are wider than a print bed, so they split across the width. The halves
+ * meet in a dovetail seam, locked by a pin along it, and the mid-span posts the split
+ * doubles are joined back into one part spanning the seam. The pass-through columns
+ * are inverted — every bolt drops in from the deck — and every post end is rebated
+ * into its plate.
  *
  * Every cutout is placed against the frame's own layout and checked clear of it, so
  * the frame and the cutouts can't fight.
@@ -21,7 +22,7 @@
  * Units: millimetres, in the frame's coordinates: its floor footprint from the
  * origin, the deck overhanging it on every side.
  */
-import { cylinder, drawRectangle, translate, type Shape3D, type ValidSolid } from 'brepjs';
+import { cylinder, drawRectangle, mirror, translate, type Shape3D, type ValidSolid } from 'brepjs';
 import {
   cutTools,
   DesignError,
@@ -29,7 +30,9 @@ import {
   plate,
   prism,
   rigframe,
+  teardropHole,
   type PlacedPart,
+  type PlateSpec,
   type Vec2,
 } from 'rigframe';
 
@@ -47,16 +50,14 @@ export const frame = rigframe({
   plateChamferTop: false,
   postSize: 27,
   cornerInnerChamfer: 20,
-  cornerPostStyle: 'rounded',
   cornerPostOutset: 2,
-  // One blade mid-span on the front and back, flush with the edge.
+  // One thin post mid-span on the front and back.
   postsAlongWidth: 1,
   intermediatePostStyle: 'thin',
-  intermediatePostsFlush: true,
   postThin: 15,
-  footHeight: 0,
-  // Split across the width, the doubled blades joined back into one post.
+  // Split across the width in a pinned dovetail seam, the doubled posts joined back into one.
   splitWidths: [1],
+  splitJoint: 'dovetail',
   splitPostsJoined: true,
   // One rod per column, dropped in from the deck.
   postFastening: 'through',
@@ -101,7 +102,7 @@ export const FACES: readonly Vec2[] = [
 /** A vent grid behind each face: round holes on a square pitch. */
 export const VENT = { holeD: 4, pitch: 9, columns: 15, rows: 7, gapBehindFace: 26 };
 
-/** Keep every cutout this far clear of a column's widest cut and of the seam. */
+/** Keep every cutout this far clear of a column's widest cut and of the seam's. */
 const MARGIN = 3;
 
 /** The axis-aligned box a face's cuts take, [x0, y0, x1, y1], in frame coordinates. */
@@ -125,11 +126,14 @@ function ventHoles([x, y]: Vec2): Vec2[] {
 
 /**
  * Checks every cutout against the frame: clear of each fastening column's widest
- * cut, of the split seam, and inside the deck.
+ * cut, of the split seam's, and inside the deck.
  */
 function checkCutouts(): void {
-  const column = frame.dims.cornerPlateHoleD / 2 + MARGIN;
+  const column = frame.dims.columnPlateHoleD / 2 + MARGIN;
   const [seam] = frame.regions.length > 1 ? [frame.regions[0]![2]] : [];
+  // The dovetail tabs span dovetailDepth across the seam line, centred on it, and each
+  // sub-plate is cut back from them by the clearance.
+  const joint = frame.flags.dovetailSeams ? p.dovetailDepth / 2 + p.dovetailClearance : 0;
   for (const at of FACES) {
     const r = faceRect(at);
     const vents = ventHoles(at);
@@ -144,8 +148,8 @@ function checkCutouts(): void {
       }
     }
     for (const b of boxes) {
-      if (seam !== undefined && b[0] < seam + MARGIN && b[2] > seam - MARGIN) {
-        throw new DesignError(`a cutout at [${at}] crosses the split seam at x = ${seam}`);
+      if (seam !== undefined && b[0] < seam + joint + MARGIN && b[2] > seam - joint - MARGIN) {
+        throw new DesignError(`a cutout at [${at}] reaches the split seam at x = ${seam}`);
       }
       const [ox, oy] = DECK_OFFSET;
       if (b[0] < -ox + MARGIN || b[2] > p.boxWidth + ox - MARGIN || b[1] < -oy + MARGIN || b[3] > p.boxDepth + oy - MARGIN) {
@@ -186,14 +190,31 @@ function cutouts(): Shape3D[] {
 }
 
 /**
+ * The seam's pin channels, their teardrops turned to point at z = 0: the stock
+ * plates print as modelled, so the library points them at z = t, but the deck prints
+ * face down, z = 0 up.
+ */
+function pinChannels(joint: NonNullable<PlateSpec['joint']>): Shape3D[] {
+  const mid = p.plateThickness / 2;
+  return joint.pins.map((pin) =>
+    mirror(teardropHole(joint.pinHoleD, pin.axis === 'x' ? 'y' : 'x', pin.at, mid, pin.from, pin.to), {
+      normal: [0, 0, 1],
+      at: [0, 0, mid],
+    }),
+  );
+}
+
+/**
  * Sub-plate `index` of the deck, in frame coordinates, standing on z = 0: the
  * stock top plate's specification on the deck's footprint, its z = t recesses
- * bridged since it prints face down, then the cutouts.
+ * bridged and its pin channels turned since it prints face down, then the cutouts.
  */
 export function deckPlate(index: number): ValidSolid {
   const spec = frame.plateSpec('top', index, { ...DECK, offset: DECK_OFFSET });
-  const blank = translate(plate({ ...spec, bridgeLayers: p.bridgeLayers }), [-DECK_OFFSET[0], -DECK_OFFSET[1], 0]);
-  return cutTools(blank, cutouts());
+  const { joint } = spec;
+  const blank = plate({ ...spec, bridgeLayers: p.bridgeLayers, joint: joint && { ...joint, pins: [] } });
+  const pinned = joint ? cutTools(blank, pinChannels(joint)) : blank;
+  return cutTools(translate(pinned, [-DECK_OFFSET[0], -DECK_OFFSET[1], 0]), cutouts());
 }
 
 /** The whole box: the stock bottom plates and posts, and the deck on top. */

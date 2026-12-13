@@ -39,14 +39,17 @@ export interface NumberField extends Base {
   readonly derived?: (c: Context) => number | undefined;
 }
 
-/** An optional dimension: left unset, it takes the ISO figure, `baseTolerance`, or half `panelGrooveDepth`. */
+/**
+ * An optional dimension: left unset, it takes the ISO figure, `baseTolerance`, half
+ * `panelGrooveDepth`, or the depth the corner posts reach in.
+ */
 export interface AutoField extends Base {
   readonly kind: 'auto';
   readonly min: number;
   readonly max: number;
   readonly step: number;
   /** Where an unset value comes from. */
-  readonly from: 'iso' | 'base' | 'groove';
+  readonly from: 'iso' | 'base' | 'groove' | 'corner';
 }
 
 /** A feature switched on or off. */
@@ -88,10 +91,7 @@ export interface Group {
 
 const byBays = (c: Context) => c.values.bayHeights.length > 0;
 const chamfered = (c: Context) => c.values.plateEdgeChamfer > 0;
-const roundedCorners = (c: Context) => !c.flags.thinCorners;
-const thinCorners = (c: Context) => c.flags.thinCorners;
 const intermediates = (c: Context) => c.values.postsAlongWidth > 0 || c.values.postsAlongDepth > 0;
-const blades = (c: Context) => c.flags.thinIntermediates;
 const rebated = (c: Context) => c.flags.hasRebate;
 const dovetailed = (c: Context) => c.flags.dovetailSeams;
 const blind = (c: Context) => !c.flags.boredThrough;
@@ -196,13 +196,6 @@ export const groups: readonly Group[] = [
     fields: [
       { kind: 'number', name: 'postSize', label: 'Post size', unit: 'mm', min: 6, max: 60, step: 0.5, help: 'Post cross-section: the side of its square footprint.' },
       {
-        kind: 'choice',
-        name: 'cornerPostStyle',
-        label: 'Style',
-        options: choices(['auto', 'Auto'], ['rounded', 'Rounded'], ['thin', 'Thin']),
-        help: 'Rounded: the outer corner follows the plate. Thin: an L of two legs in the plane of the thin intermediates. Auto: thin whenever thin intermediate posts exist.',
-      },
-      {
         kind: 'number',
         name: 'cornerInnerChamfer',
         label: 'Inner chamfer',
@@ -210,19 +203,7 @@ export const groups: readonly Group[] = [
         min: 0,
         max: 50,
         step: 0.5,
-        help: 'Chamfer across the inner corner of a rounded corner post.',
-        applies: roundedCorners,
-      },
-      {
-        kind: 'number',
-        name: 'cornerThinChamfer',
-        label: 'Thin chamfer',
-        unit: 'mm',
-        min: 0,
-        max: 5,
-        step: 0.1,
-        help: 'Chamfer on every corner of the thin L.',
-        applies: thinCorners,
+        help: 'Chamfer across the inner corner of a corner post.',
       },
       {
         kind: 'number',
@@ -233,7 +214,6 @@ export const groups: readonly Group[] = [
         max: 10,
         step: 0.1,
         help: 'Moves each corner column diagonally outboard by this much on each axis: the bore and its plate hole move together.',
-        applies: roundedCorners,
       },
     ],
   },
@@ -264,39 +244,20 @@ export const groups: readonly Group[] = [
         kind: 'choice',
         name: 'intermediatePostStyle',
         label: 'Style',
-        options: choices(['block', 'Block'], ['thin', 'Thin']),
-        help: 'Block: a square block flush with the plate edge. Thin: a narrowed blade with a flared foot at each end.',
+        options: choices(['thin', 'Thin'], ['block', 'Block']),
+        help: 'Thin: a block that reaches less far into the box, its column moved out to its middle. Block: a square block flush with the plate edge, stiffer across the wall.',
         applies: intermediates,
       },
       {
-        kind: 'number',
+        kind: 'auto',
         name: 'postThin',
-        label: 'Blade thickness',
-        unit: 'mm',
+        label: 'Thin post depth',
+        from: 'corner',
         min: 2,
-        max: 30,
+        max: 60,
         step: 0.5,
-        help: "The blade's thickness, facing out. Also the thin corner's leg thickness.",
-        applies: (c) => c.flags.thinIntermediates || c.flags.thinCorners,
-      },
-      {
-        kind: 'toggle',
-        name: 'intermediatePostsFlush',
-        label: 'Flush with the edge',
-        help: 'Seat each blade flush with the plate edge instead of centred on its footprint.',
-        applies: blades,
-      },
-      { kind: 'number', name: 'footHeight', label: 'Foot height', unit: 'mm', min: 0, max: 100, step: 0.5, help: 'Height of the flared foot at each end of a blade.', applies: blades },
-      {
-        kind: 'number',
-        name: 'footFlare',
-        label: 'Foot flare',
-        unit: 'mm',
-        min: 0,
-        max: 30,
-        step: 0.5,
-        help: "How far a blade's foot flares per side, on its narrow faces.",
-        applies: blades,
+        help: 'How far a thin post reaches into the box from the plate edge.',
+        applies: (c) => c.flags.thinIntermediates,
       },
     ],
   },

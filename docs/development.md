@@ -61,7 +61,7 @@ One file per concern. The first seven are arithmetic and need no kernel.
 | `outline.ts` | Closed 2D outlines of lines and arcs: exact area, rigid moves, the mitred offset, the brepjs drawing |
 | `layout.ts` | Post layout and placement, the columns, the seams, the sub-plate grid, the wall panels |
 | `dovetail.ts` | The dovetail split joint in plan: the tabs along each seam, a sub-plate's outline, the pin channels |
-| `profiles.ts` | Post outlines — rounded corner, thin L, rectangle — placed in plate coordinates |
+| `profiles.ts` | Post outlines — rounded corner, rectangle — placed in plate coordinates |
 | `validate.ts` | The checks, in order |
 | `solid.ts` | `single()` and the boolean helpers |
 | `slab.ts` | The plate blank, `chamferedSlab()` |
@@ -160,7 +160,7 @@ slicer.
 - **A flat face on the bed**, covering the part's footprint. An option that would take it away is
   refused by a check, as `panelLip` with `panelFlush` is.
 - **No overhang past 45° from vertical.** Where a face would stand out over air, it is chamfered at
-  45° or steeper — a flared foot, an edge chamfer — rather than stepped.
+  45° or steeper, as a plate's edge chamfer is, rather than stepped.
 - **A roof spans only as a bridge**, wall to wall. A recess that opens on the bed face has a roof
   over air: `bridgeLayers` steps it onto the hole. A hole that runs along the bed is a teardrop,
   its point up.

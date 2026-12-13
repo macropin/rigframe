@@ -51,13 +51,13 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   // The facet must clear that bore — and the wider counterbore seat, where one bears
   // on the post face — or a large chamfer silently eats into the column. The worst
   // case bore is the round rod / pilot hole, or the joiner hex's corners.
-  const cornerBoreW = f.joinerMode ? d.joinerHexAf / COS30 : d.postBoreD;
-  const cornerFacetClear = p.boltCounterbore ? Math.max(cornerBoreW, p.counterboreDiameter) : cornerBoreW;
+  const boreW = f.joinerMode ? d.joinerHexAf / COS30 : d.postBoreD;
+  const cornerFacetClear = p.boltCounterbore ? Math.max(boreW, p.counterboreDiameter) : boreW;
   check(p.cornerInnerChamfer >= 0, 'cornerInnerChamfer must be non-negative');
   check(p.cornerInnerChamfer < p.postSize, 'cornerInnerChamfer must be less than the post size');
   // An oversized bore is a more fundamental error, reported by the fastening checks.
   check(
-    cornerBoreW >= p.postSize ||
+    boreW >= p.postSize ||
       p.cornerInnerChamfer <=
         2 * p.postSize - 2 * d.cornerColumnInset - (Math.SQRT2 * cornerFacetClear) / 2 + 1e-9,
     'cornerInnerChamfer is too large: the inner-corner facet would cut into the bolt bore / counterbore seat (reduce cornerInnerChamfer or increase postSize)',
@@ -66,12 +66,8 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   // --- outboard corner columns --------------------------------------------
   // The bore and its plate hole move toward the outer corner together, so the new
   // limits are the post's outer faces and the rounded corner they move into.
-  const cornerHoleW = Math.max(d.cornerPlateHoleD, cornerFacetClear);
+  const cornerHoleW = Math.max(d.columnPlateHoleD, cornerFacetClear);
   check(p.cornerPostOutset >= 0, 'cornerPostOutset must be non-negative');
-  check(
-    p.cornerPostOutset === 0 || !f.thinCorners,
-    'cornerPostOutset requires rounded corner posts: the thin corner legs are only postThin wide, so an offset bore would breach them',
-  );
   check(
     p.cornerPostOutset === 0 || d.cornerColumnInset > cornerHoleW / 2,
     "cornerPostOutset is too large: the corner bolt hole / counterbore would breach the post's outer faces",
@@ -81,24 +77,6 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
       d.cornerColumnInset >= d.cornerRound ||
       (d.cornerRound - d.cornerColumnInset) * Math.SQRT2 + cornerHoleW / 2 <= d.cornerRound + 1e-9,
     'cornerPostOutset is too large: the corner bolt hole / counterbore would break out through the rounded plate corner',
-  );
-
-  // --- thin corner posts --------------------------------------------------
-  check(
-    p.cornerPostStyle === 'auto' || p.cornerPostStyle === 'rounded' || p.cornerPostStyle === 'thin',
-    'cornerPostStyle must be "auto", "rounded" or "thin"',
-  );
-  check(
-    !f.thinCorners || (p.postThin > 0 && p.postThin <= p.postSize),
-    'postThin must be between 0 and postSize (it sets the thin corner leg thickness)',
-  );
-  check(
-    !f.thinCorners || p.postThin > cornerBoreW,
-    'postThin too small for the corner bore: the bolt / rod / joiner cut would breach the thin corner legs',
-  );
-  check(
-    !f.thinCorners || (p.cornerThinChamfer >= 0 && 2 * p.cornerThinChamfer < p.postThin),
-    'cornerThinChamfer must be non-negative and less than half of postThin',
   );
 
   // --- intermediate posts -------------------------------------------------
@@ -122,25 +100,19 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   );
   const hasThin = f.thinIntermediates;
   check(!hasThin || (p.postThin > 0 && p.postThin <= p.postSize), 'postThin must be between 0 and postSize');
-  check(!hasThin || p.postThin > p.postHoleDiameter, 'postThin must exceed the pilot hole diameter');
+  // A thin post's column is at its middle, postThin/2 in from the plate edge. Thin is
+  // the default style and, left unset, postThin follows the corner: say where it came
+  // from, and that a block post needs neither.
+  const thinFrom = " (unset, postThin is postSize - cornerInnerChamfer / 2; or set intermediatePostStyle: 'block')";
   check(
-    !hasThin || (p.footHeight >= 0 && 2 * p.footHeight < shortestBay),
-    'footHeight must be between 0 and half the post height (a foot at each end)',
+    !hasThin || p.postThin > boreW,
+    `postThin too small for the bore: the bolt / rod / joiner cut would breach the thin post's faces${thinFrom}`,
   );
-  check(!hasThin || p.footFlare >= 0, 'footFlare must be non-negative');
-  // Feet flare along the edge, so neighbouring feet must not collide.
+  // Its plate hole must stay inboard of the plate edge and of the edge chamfer.
+  const edgeChamfer = p.plateChamferTop || p.plateChamferBottom ? p.plateEdgeChamfer : 0;
   check(
-    !hasThin || p.postsAlongWidth === 0 || p.footHeight <= 0 || widthPitch > p.postSize + 2 * p.footFlare,
-    'thin-post feet would collide along the width edges (reduce footFlare or postsAlongWidth)',
-  );
-  check(
-    !hasThin || p.postsAlongDepth === 0 || p.footHeight <= 0 || depthPitch > p.postSize + 2 * p.footFlare,
-    'thin-post feet would collide along the depth edges (reduce footFlare or postsAlongDepth)',
-  );
-  // A flush blade's column is postThin/2 from the edge: its plate hole must fit inboard of it.
-  check(
-    !f.flushIntermediates || p.postThin >= d.flushEdgeHoleD,
-    'intermediatePostsFlush: postThin too small — the bolt hole/counterbore would breach the plate edge (need postThin >= counterboreDiameter, or the bolt hole with no counterbore)',
+    !hasThin || p.postThin > d.columnPlateHoleD + 2 * edgeChamfer,
+    `postThin too small: the bolt hole / counterbore / nut pocket of a thin post would breach the plate edge or its chamfer (need postThin > the widest plate cut + 2 * plateEdgeChamfer)${thinFrom}`,
   );
 
   // --- plates and fit ----------------------------------------------------
@@ -222,14 +194,6 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     !p.panelSeatsInPosts || (p.panelGrooveDepth > 0 && p.panelGrooveDepth < p.plateThickness),
     'panelGrooveDepth must be between 0 and the plate thickness',
   );
-  check(
-    !p.panelSeatsInPosts || !hasThin,
-    'panelSeatsInPosts does not support thin intermediate posts (use the block style)',
-  );
-  check(
-    !p.panelSeatsInPosts || !f.thinCorners,
-    'panelSeatsInPosts does not support thin corner posts (use the rounded corner style)',
-  );
   check(!p.panelSeatsInPosts || p.panelCover >= 0, 'panelCover must be non-negative');
   check(
     !p.panelSeatsInPosts || p.panelCover + p.panelGrooveWidth <= p.postSize / 2,
@@ -257,6 +221,17 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(
     !p.panelLip || p.panelCover + p.panelGrooveWidth + p.panelLipSize <= p.postSize / 2,
     'panelCover + panelGrooveWidth + panelLipSize must fit within half the post (the lip recess must clear the post centre / bolt)',
+  );
+  // A thin post seats its panels in its side faces as a block does, but its column is
+  // level with the groove: the groove and lip recess must stay inside its depth, and
+  // clear the column along the wall.
+  check(
+    !p.panelSeatsInPosts || !hasThin || p.panelCover + p.panelGrooveWidth + (p.panelLip ? p.panelLipSize : 0) < p.postThin,
+    'the panel groove must fit within postThin (need panelCover + panelGrooveWidth, and panelLipSize with panelLip, < postThin)',
+  );
+  check(
+    !p.panelSeatsInPosts || !hasThin || p.postSize / 2 - p.panelGrooveDepth > Math.max(boreW, d.columnPlateHoleD) / 2,
+    "panelGrooveDepth too deep for thin posts: a groove would reach the column's bore or plate hole (need postSize/2 - panelGrooveDepth > half the widest)",
   );
   // The shoulder beside a corner post's groove reaches furthest toward its inner chamfer,
   // whose plan line is x + y = 2*postSize - cornerInnerChamfer.
@@ -305,10 +280,6 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     !f.joinerMode || d.joinerHexAf / COS30 < p.postSize,
     'the joiner hex cut is too large for the post cross-section',
   );
-  check(
-    !f.joinerMode || !hasThin || p.postThin > d.joinerHexAf / COS30,
-    'postThin too small for the joiner hex cut (the cut would breach the blade faces)',
-  );
 
   // --- plate splits -------------------------------------------------------
   // Indices name an existing intermediate post, and the doubled posts / interior
@@ -325,13 +296,6 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(
     !f.hasSplits || minPostGap(postCenters(layoutSpecOf(p, f, d))) > p.postSize - 1e-6,
     'split posts would overlap their neighbours (reduce splits/posts or enlarge the box)',
-  );
-  // A split doubles a thin intermediate into two touching blades; a flared foot
-  // would collide with its twin. Joining the pair removes the twin.
-  const splitThin = f.thinIntermediates && !f.joinedSplitPosts && f.hasSplits;
-  check(
-    !splitThin || p.footHeight <= 0 || p.footFlare <= 0,
-    'splitting a thin intermediate post doubles it into two touching blades whose flared feet would collide — join them (splitPostsJoined: true), set footFlare 0 or footHeight 0, or use block intermediate posts',
   );
 
   // --- split joint --------------------------------------------------------

@@ -62,16 +62,16 @@ A derived value is on the frame: `post_height` is `frame.dims.postHeight`, `bolt
 | `plate_chamfer_bottom` | `plateChamferBottom` |
 | `post_size` | `postSize` |
 | `corner_inner_chamfer` | `cornerInnerChamfer` |
-| `corner_post_style` | `cornerPostStyle` |
-| `corner_thin_chamfer` | `cornerThinChamfer` |
+| `corner_post_style` | — ([thin posts](#what-changes)) |
+| `corner_thin_chamfer` | — ([thin posts](#what-changes)) |
 | `corner_post_outset` | `cornerPostOutset` |
 | `posts_along_width` | `postsAlongWidth` |
 | `posts_along_depth` | `postsAlongDepth` |
 | `intermediate_post_style` | `intermediatePostStyle` |
 | `post_thin` | `postThin` |
-| `intermediate_posts_flush` | `intermediatePostsFlush` |
-| `foot_height` | `footHeight` |
-| `foot_flare` | `footFlare` |
+| `intermediate_posts_flush` | — ([thin posts](#what-changes)) |
+| `foot_height` | — ([thin posts](#what-changes)) |
+| `foot_flare` | — ([thin posts](#what-changes)) |
 | `base_tolerance` | `baseTolerance` |
 | `post_rebate` | `postRebate` |
 | `post_rebate_depth` | `postRebateDepth` |
@@ -143,7 +143,7 @@ that list as one compound, for the `brep` CLI.
 | `plate_z(i)`, `tier_z(k)` | `frame.plateZ(i)`, `frame.tierZ(k)` |
 | `all_fastener_centers()` | `frame.fastenerCenters` |
 | `post_layout`, `post_centers`, `post_placements`, `plate_regions`, `split_x_coords`, `wall_panel_rects`, `panel_boxes`, `centers_in_rect`, `rects_in_rect`, … | The same names in camelCase. Where OpenSCAD passes the layout's parameters (`w, d, inset, size, …`), pass `frame.layout` |
-| `chamfered_slab`, `plate`, `plate_pocket`, `bridged_recess`, `post_pocket`, `post`, `corner_post`, `thin_corner_post`, `thin_post`, `panel` | The same builders in camelCase, `post` being `blockPost`; most take their arguments as one specification: see [lower-level builders](library.md#lower-level-builders) |
+| `chamfered_slab`, `plate`, `plate_pocket`, `bridged_recess`, `post_pocket`, `post`, `corner_post`, `panel` | The same builders in camelCase, `post` being `blockPost`; most take their arguments as one specification: see [lower-level builders](library.md#lower-level-builders). `thin_post` is a `blockPost` narrowed to `postThin`; `thin_corner_post` has no counterpart |
 
 ## What changes
 
@@ -151,5 +151,13 @@ that list as one compound, for the `brep` CLI.
   from its OpenSCAD render by the faceting, a fraction of a percent, and fits are exact.
 - **Validation** runs the same checks in the same order, and a few more; the messages name the
   camelCase parameters.
+- **Thin posts are flush and footless, between rounded corners.** A thin post is a block
+  `postThin` deep, flush with the plate edge, as OpenSCAD builds one with
+  `intermediate_posts_flush = true` and `foot_height = 0`, and the corners are always rounded, so
+  `corner_post_style`, `corner_thin_chamfer`, `intermediate_posts_flush`, `foot_height` and
+  `foot_flare` have no counterpart. A thin post also seats a wall panel. Carry `post_thin` over
+  as `postThin`: left unset, it follows the corner post (`postSize - cornerInnerChamfer / 2`).
+- **Thin is the default intermediate style**, where OpenSCAD's is `block`: a project that left
+  `intermediate_post_style` unset sets `intermediatePostStyle: 'block'` to keep its posts.
 - **Export** writes every distinct printed part with the grooves cut into it where it stands, so a
   post grooved for a panel is listed apart from a plain one.

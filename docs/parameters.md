@@ -45,10 +45,8 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 | Parameter | Default | Meaning |
 | --- | --- | --- |
 | `postSize` | 20 | Post cross-section: the side of its square footprint. |
-| `cornerInnerChamfer` | 10 | Chamfer across the inner corner of a rounded corner post. |
-| `cornerPostStyle` | `'auto'` | `'rounded'`: the outer corner rounded to follow the plate. `'thin'`: an L of two `postThin` legs in the plane of the thin intermediates. `'auto'`: thin whenever thin intermediate posts exist. |
-| `cornerThinChamfer` | 1.5 | Thin corner style: chamfer on every corner of the L. |
-| `cornerPostOutset` | 0 | Move each corner fastening column diagonally outboard by this much on each axis; the bore and its plate hole move together. Rounded corners only. |
+| `cornerInnerChamfer` | 10 | Chamfer across the inner corner of a corner post. |
+| `cornerPostOutset` | 0 | Move each corner fastening column diagonally outboard by this much on each axis; the bore and its plate hole move together. |
 
 ## Intermediate posts
 
@@ -56,11 +54,8 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 | --- | --- | --- |
 | `postsAlongWidth` | 0 | Posts evenly spaced along each width edge (front and back). |
 | `postsAlongDepth` | 0 | Posts evenly spaced along each depth edge (left and right). |
-| `intermediatePostStyle` | `'block'` | `'block'`: a square block flush with the plate edge. `'thin'`: a narrowed blade. |
-| `postThin` | 8 | Thin style: the blade's thickness, facing out. Also the thin corner's leg thickness. |
-| `intermediatePostsFlush` | `false` | Thin style: seat the blade flush with the plate edge instead of centred on its footprint. |
-| `footHeight` | 22 | Thin style: height of the flared foot at each end. |
-| `footFlare` | 8 | Thin style: how far the foot flares per side, on the blade's narrow faces. |
+| `intermediatePostStyle` | `'thin'` | `'thin'`: a block only `postThin` deep, flush with the plate edge, its column moved out to its middle. `'block'`: a square block flush with the plate edge, stiffer across the wall. |
+| `postThin` | *`postSize - cornerInnerChamfer / 2`* | Thin style: how far the post reaches into the box from the plate edge. Left unset, as far as a corner post's chamfer face at its middle: a thin post then reaches in as far as the corners and no further. |
 
 ## Fit
 
