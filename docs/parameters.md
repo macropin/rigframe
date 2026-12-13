@@ -12,8 +12,6 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 `DesignError` naming the first one out of range: the checks are listed in
 [`src/validate.ts`](../src/validate.ts).
 
-[converting.md](converting.md) maps each parameter to its name in Rigframe for OpenSCAD.
-
 ## Overall size
 
 | Parameter | Default | Meaning |

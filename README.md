@@ -22,7 +22,6 @@ The system is frame-first: the load-bearing structure (plates and posts) is inde
 - [Bill of materials and export](#bill-of-materials-and-export)
 - [Configurator](#configurator)
 - [This repository](#this-repository)
-- [Converting from OpenSCAD](#converting-from-openscad)
 - [Further reading](#further-reading)
 
 </details>
@@ -155,21 +154,13 @@ The test suite runs in layers — render, validate, layout, fit, tooling and web
 | `tests/` | The test suite and its baselines |
 | `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts) and a [custom deck](examples/custom-deck/) |
 | `web/` | The [configurator](#configurator) |
-| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [converting from OpenSCAD](docs/converting.md), [development](docs/development.md) |
-
-## Converting from OpenSCAD
-
-A project built on [Rigframe for OpenSCAD](https://github.com/macropin/openscad-rigframe) converts
-one for one: the parameters are the same names in camelCase (`box_width` → `boxWidth`), and each
-value of the `part` switch is a method on the frame (`part="nut_plate"` → `frame.plate('top')`).
-[converting.md](docs/converting.md) maps every parameter, part and module.
+| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [development](docs/development.md) |
 
 ## Further reading
 
 - [docs/features.md](docs/features.md) — each feature, with its parameters and renders.
 - [docs/library.md](docs/library.md) — the API, custom parts, recipes.
 - [docs/parameters.md](docs/parameters.md) — every parameter and its default.
-- [docs/converting.md](docs/converting.md) — converting a project from Rigframe for OpenSCAD.
 - [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
 - [examples/README.md](examples/README.md) — Rigframe used as a library.
 - [Rigframe twin](https://github.com/macropin/rigframe-twin) — a whole build: a radio go box.
