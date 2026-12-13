@@ -63,9 +63,13 @@ the frame: its layout, every part (`plate`, `post`, …), the parts placed in th
 
 The motivating uses are ham radio go-boxes, black boxes and hard-case builds, LiFePO4 battery
 boxes, and the small project enclosure a one-off electronics build ends up in; nothing in the
-geometry is specific to any of them. [Rigframe twin](https://github.com/macropin/rigframe-twin) is
-a whole radio go box built on it: two transceivers in the deck, a battery tray, a second frame in
-the case lid and a bill of materials.
+geometry is specific to any of them. Two whole builds use it as a library:
+
+- [Rigframe twin](https://github.com/macropin/rigframe-twin): a radio go box, with two transceivers
+  in the deck, a battery tray, a second frame in the case lid and a bill of materials.
+- [Rigframe LF280K battery](https://github.com/macropin/rigframe-lf280k-battery): a rugged 4S
+  LiFePO4 battery, its four cells clamped into a pack seated in pockets in a two-bay box, the BMS
+  in the bay above and an Anderson SB175 under the lid.
 
 ## Features
 
@@ -164,4 +168,6 @@ The test suite runs in layers — render, validate, layout, fit, tooling and web
 - [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
 - [examples/README.md](examples/README.md) — Rigframe used as a library.
 - [Rigframe twin](https://github.com/macropin/rigframe-twin) — a whole build: a radio go box.
+- [Rigframe LF280K battery](https://github.com/macropin/rigframe-lf280k-battery) — a whole build: a
+  4S LiFePO4 battery.
 - [LICENSE](LICENSE) — BSD 3-Clause.
