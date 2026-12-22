@@ -16,6 +16,9 @@ export {
   flagsOf,
   layoutSpecOf,
   panelSpecOf,
+  printsTurned,
+  recessesOnBed,
+  ridgeSpecOf,
   settle,
   type Dims,
   type Flags,
@@ -23,6 +26,7 @@ export {
   type PostFastening,
   type PostRebate,
   type PostRebatePosts,
+  type PostRebateStyle,
   type RigframeParams,
   type SettledParams,
   type SplitJoint,
@@ -74,6 +78,7 @@ export {
   type PinChannel,
   type Tabs,
 } from './dovetail.js';
+export { postRidges, ridgesClear, type Ridge, type RidgeSpec } from './ridges.js';
 export { centredRect, cornerAngle, cornerPostProfile, placeProfile } from './profiles.js';
 export { boxBetween, common, cutTools, fuseSolids, prism, single } from './solid.js';
 export { chamferedSlab, chamferedSlabVolume, type SlabSpec, type SquareUnder } from './slab.js';
@@ -92,7 +97,7 @@ export {
   type Recess,
   type RecessSpec,
 } from './fasteners.js';
-export { plate, plateTools, type PlateJoint, type PlateRebates, type PlateSpec } from './plate.js';
+export { plate, plateTools, type PlateJoint, type PlateRebates, type PlateRidges, type PlateSpec } from './plate.js';
 export { blockPost, cornerPost, type BlockPostSpec, type CornerPostSpec } from './post.js';
 export { panel } from './panel.js';
 export {

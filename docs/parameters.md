@@ -65,9 +65,12 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `postRebate` | `'none'` | Seat post ends in a pocket cut to their outline in the plate face: `'bottom'`, `'top'` or `'both'` ends. A rebated end grows a spigot of the same depth, so `boxHeight` is unchanged. |
-| `postRebateDepth` | 1.5 | Rebate depth into the plate face. |
-| `postRebateClearance` | *base* | Fit clearance round the post outline, per side. |
+| `postRebate` | `'both'` | Which post ends the plates hold, so the bolt isn't left to locate them alone: `'none'`, `'bottom'`, `'top'` or `'both'`. |
+| `postRebateStyle` | `'pocket'` | `'pocket'`: a rebated end seats in a pocket cut to its outline in the plate face, and grows a spigot of the same depth, so `boxHeight` is unchanged. `'ridge'`: a thin ridge stands on the plate along each side of the post, not its inner face, and stops it turning, a wedge upright toward the post and sloped at 45° away from it; the post is flat-ended and the plate keeps its full thickness. |
+| `postRebateDepth` | 1.5 | Pocket style: depth into the plate face. |
+| `postRebateRidgeHeight` | 1.5 | Ridge style: height above the plate face. |
+| `postRebateRidgeWidth` | 0.8 | Ridge style: thickness at the crest, out from the post. The foot is wider by the height. |
+| `postRebateClearance` | *base* | Fit clearance between the post and its pocket or ridges, per side. |
 | `postRebatePosts` | `'all'` | `'corners'`: only the posts built to the corner profile are rebated. |
 
 ## Fasteners

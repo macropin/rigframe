@@ -2,8 +2,9 @@
 
 [← README](../README.md)
 
-Every feature is optional and parametric, and off by default: the defaults build a bare frame of
-two plates on four bolted corner posts. Parameters are listed in full in
+Every feature is optional and parametric. All but the [post rebates](#post-rebates) and the
+[bridging](#bridged-unsupported-holes) are off by default: the defaults build a bare frame of two
+plates on four bolted corner posts. Parameters are listed in full in
 [parameters.md](parameters.md).
 
 <details>
@@ -35,7 +36,7 @@ per-edge groove lands on its own edge.
 
 | One plate | The frame exploded |
 | --- | --- |
-| ![A single plate: rounded corners, the edge chamfer, and a counterbored hole at each corner column](../media/plate.png) | ![The stock frame exploded: the two plates lift off the four corner posts](../media/exploded.png) |
+| ![A single plate: rounded corners, the edge chamfer, and at each corner a bolt hole in a shallow rebate for its post](../media/plate.png) | ![The stock frame exploded: the two plates lift off the four corner posts](../media/exploded.png) |
 
 ## Corner posts
 
@@ -154,17 +155,36 @@ faces.
 
 ## Post rebates
 
-`postRebate` sinks a post end into a shallow pocket cut to its own outline in the plate face, so the
-joint is located by the plate rather than by its bolt alone: `'bottom'` the base of every post,
-`'top'` its upper end, `'both'` both. `postRebatePosts: 'corners'` rebates only the posts built to
-the corner profile, whose asymmetric outline keys the plate against rotation.
+A bolt alone lets a post turn on it. `postRebate` has the plates hold the post ends: `'both'` (the
+default), `'bottom'` the base of every post, `'top'` its upper end, or `'none'`.
+`postRebatePosts: 'corners'` rebates only the posts built to the corner profile. `postRebateStyle`
+is how they are held.
 
-A rebated end grows the post by a spigot of the same depth, so `boxHeight`, the plates and the
+**Pocket** (the default): the end sinks into a shallow pocket cut to its own outline in the plate
+face, `postRebateDepth` deep. A rebated end grows the post by a spigot of the same depth, so `boxHeight`, the plates and the
 clear height between them are unchanged. Every post style is cut its own pocket — the rounded
 corner, a block, a thin post — grown by `postRebateClearance`. A post flush
-with the plate edge has no wall outboard of it, so its pocket opens out of that edge.
+with the plate edge has no wall outboard of it, so its pocket opens out of that edge. The pocket
+leaves less plate under the bolt head: an M6 head or a washer needs a plate thicker than the
+default, or ridges.
+
+**Ridge**: a thin ridge stands on the plate along each side of the post, `postRebateRidgeHeight` high
+and `postRebateClearance` off it. It is a wedge: upright toward the post, and sloped at 45° away from
+it from a crest `postRebateRidgeWidth` thick, so its foot is widest where the post bears on it. The post is flat-ended and the plate
+keeps its full thickness. No ridge stands on a post's inner face, so the box holds as much, nor on
+its outer one, flush with the plate edge. Beside a wall panel the ridge starts at the panel's inner
+face. The posts of a split pair left unjoined, and of a crossing, stand face to face, which stops
+them turning there.
+
+A plate prints with its ridges up, so a middle plate can carry them on one face only: a frame of
+several levels takes `postRebate: 'bottom'` or `'top'`. The top plate prints turned over, in either
+style, which puts a pass-through frame's upper recesses on the bed, so they are
+[bridged](#bridged-unsupported-holes). A middle plate rebated in both faces prints with one set of
+pockets on the bed, their roofs unsupported: `'bottom'` or `'top'` avoids it.
 
 ![The bottom plate with a rebate at each corner: a shallow pocket cut to the corner post's outline, open at the plate edge](../media/post-rebate.png)
+
+![A bottom plate with its posts cut off short: a wedge-shaped ridge stands on the plate along each side face of every post, sloping away from it, and none on the faces toward the inside of the box](../media/post-ridge.png)
 
 ## Split plates
 
@@ -209,10 +229,11 @@ steps the last print layers of the recess back to shapes a slicer can bridge: a 
 the hole, then a square on it, then a doubling n-gon. Every step circumscribes the hole, so each
 lands on the ring below it and none intrudes on the bolt.
 
-Which recess needs it is a question of how the part prints. A plate prints as modelled, so the
-bottom plate's is bridged, and a pass-through frame's top plate, its recess facing up, has none. A
-blind or joiner frame's top plate is the bottom plate turned over, usually one part to print, so it
-is bridged too. A plate you print face down asks for its own (see
+Which recess needs it is a question of how the part prints. The bottom plate prints as modelled, so
+its recess is bridged. The top plate prints turned over where it holds the post tops
+([post rebates](#post-rebates)), so its own is too; without, a pass-through frame's prints as
+modelled, its recess facing up, and has none. A blind or joiner frame's top plate is the bottom plate
+turned over, usually one part to print, so it is always bridged. A plate you print face down asks for its own (see
 [`examples/custom-deck/`](../examples/custom-deck/)). `bridgeLayerHeight` should be at least the
 layer height you print at.
 

@@ -4,7 +4,8 @@
  *
  * A frame is two horizontal plates (more with `levels`) held apart by bolted
  * vertical posts, with optional wall panels seated in grooves. Every feature is
- * optional and defaults to off, so the defaults build a bare four-post frame.
+ * optional, and the defaults build a bare four-post frame, its posts rebated into
+ * the plates.
  *
  * Coordinate system (millimetres):
  *   - Origin at the bottom outer corner; the box occupies x in [0, boxWidth],
@@ -20,13 +21,16 @@ import { isoNut, isoScrew, isoSizes, isoWasher } from './iso.js';
 import type { DovetailSpec } from './dovetail.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';
 import { check } from './params.js';
+import type { RidgeSpec } from './ridges.js';
 
 /** How each post column is fastened to the plates. */
 export type PostFastening = 'blind' | 'through' | 'joiner';
 /** The intermediate posts' style. */
 export type IntermediatePostStyle = 'block' | 'thin';
-/** Which post ends seat in a rebate in the plate they meet. */
+/** Which post ends are rebated: held by the plate they meet. */
 export type PostRebate = 'none' | 'bottom' | 'top' | 'both';
+/** How a plate holds a rebated post end. */
+export type PostRebateStyle = 'pocket' | 'ridge';
 /** Which posts are rebated. */
 export type PostRebatePosts = 'all' | 'corners';
 /** How sub-plates meet at a seam. */
@@ -105,15 +109,25 @@ export interface RigframeParams {
   readonly baseTolerance: number;
 
   // --- Post rebates --------------------------------------------------------
-  /**
-   * Seat post ends in a shallow pocket cut to the post's outline in the plate
-   * face. A rebated end grows the post by a spigot of the same depth, so
-   * `boxHeight` and the clear height between plates are unchanged.
-   */
+  /** Which post ends the plates hold, so the bolt isn't left to locate them alone. */
   readonly postRebate: PostRebate;
-  /** Rebate depth into the plate face. */
+  /**
+   * `pocket` (the default): a rebated end seats in a shallow pocket cut to the post's
+   * outline in the plate face. It grows the post by a spigot of the same depth, so
+   * `boxHeight` and the clear height between plates are unchanged.
+   * `ridge`: a thin ridge stands on the plate along each side of the post, not its
+   * inner face, and stops it turning. It is a wedge, upright toward the post and sloped
+   * at 45° away from it. The post is flat-ended and the plate keeps its
+   * full thickness.
+   */
+  readonly postRebateStyle: PostRebateStyle;
+  /** Pocket style: depth into the plate face. */
   readonly postRebateDepth: number;
-  /** Fit clearance around the post outline, per side. Default `baseTolerance`. */
+  /** Ridge style: height above the plate face. */
+  readonly postRebateRidgeHeight: number;
+  /** Ridge style: thickness at the crest, out from the post. The foot is wider by the height. */
+  readonly postRebateRidgeWidth: number;
+  /** Fit clearance between the post and its pocket or ridges, per side. Default `baseTolerance`. */
   readonly postRebateClearance?: number | undefined;
   /** `corners`: only the posts built to the corner profile are rebated. */
   readonly postRebatePosts: PostRebatePosts;
@@ -284,8 +298,11 @@ export const defaults: RigframeParams = {
   postsAlongDepth: 0,
   intermediatePostStyle: 'thin',
   baseTolerance: 0.2,
-  postRebate: 'none',
+  postRebate: 'both',
+  postRebateStyle: 'pocket',
   postRebateDepth: 1.5,
+  postRebateRidgeHeight: 1.5,
+  postRebateRidgeWidth: 0.8,
   postRebatePosts: 'all',
   boltDiameter: 5,
   boltClearance: 0.3,
@@ -373,7 +390,13 @@ export interface Flags {
   readonly rebateBase: boolean;
   /** Post tops sink into the plate above them. */
   readonly rebateTip: boolean;
+  /** Post ends sink into the plates: `postRebateStyle` is `pocket`. */
   readonly hasRebate: boolean;
+  /** Ridges stand on the plate below the posts. */
+  readonly ridgeBase: boolean;
+  /** Ridges hang from the plate above the posts. */
+  readonly ridgeTip: boolean;
+  readonly hasRidge: boolean;
   /** The head counterbores print facing the bed, so they are bridged. */
   readonly headBridged: boolean;
   /** The nut pockets print facing the bed, so they are bridged. */
@@ -408,17 +431,37 @@ export function withBays(params: Partial<RigframeParams>): Partial<RigframeParam
   return { ...params, levels, boxHeight };
 }
 
-/**
- * Which recesses print facing the bed, their roofs over air. A plate prints as modelled,
- * so its underside's do: the head counterbore, or an inverted pass-through column's nut
- * pocket. A blind or joiner frame's top plate is its bottom plate turned over, usually one
- * part printed one way, so its counterbores do too.
- */
-function recessesOnBed(p: RigframeParams) {
-  const through = p.postFastening === 'through';
+/** The post ends rebated, in either style. */
+function rebatedEnds(p: Pick<RigframeParams, 'postRebate'>) {
   return {
-    head: p.boltCounterbore && !(through && p.throughBoltInverted),
-    nut: through && p.nutPocket && p.throughBoltInverted,
+    base: p.postRebate === 'bottom' || p.postRebate === 'both',
+    tip: p.postRebate === 'top' || p.postRebate === 'both',
+  };
+}
+
+/**
+ * Whether a plate prints turned over, z = thickness down. One does when its underside
+ * alone holds post ends: as modelled, their pockets would face the bed, or their ridges
+ * stand on it. A middle plate with pockets in both faces prints as modelled.
+ */
+export function printsTurned(p: Pick<RigframeParams, 'postRebate'>, role: 'bottom' | 'middle' | 'top'): boolean {
+  const { base, tip } = rebatedEnds(p);
+  return tip && (role === 'top' || (role === 'middle' && !base));
+}
+
+/**
+ * Which recesses print facing the bed, their roofs over air. A plate prints as modelled
+ * unless `printsTurned`, so its underside's do: the head counterbore, or an inverted
+ * pass-through column's nut pocket; and turned over, a pass-through top plate's own. A
+ * blind or joiner frame's top plate is its bottom plate turned over, usually one part
+ * printed one way, so its counterbores do too.
+ */
+export function recessesOnBed(p: RigframeParams): { readonly head: boolean; readonly nut: boolean } {
+  const through = p.postFastening === 'through';
+  const turned = printsTurned(p, 'top');
+  return {
+    head: p.boltCounterbore && (!(through && p.throughBoltInverted) || turned),
+    nut: through && p.nutPocket && (p.throughBoltInverted || turned),
   };
 }
 
@@ -479,8 +522,10 @@ export function flagsOf(p: SettledParams): Flags {
   const joinerMode = p.postFastening === 'joiner';
   const thinIntermediates =
     p.intermediatePostStyle === 'thin' && (p.postsAlongWidth > 0 || p.postsAlongDepth > 0);
-  const rebateBase = p.postRebate === 'bottom' || p.postRebate === 'both';
-  const rebateTip = p.postRebate === 'top' || p.postRebate === 'both';
+  const { base, tip } = rebatedEnds(p);
+  const ridged = p.postRebateStyle === 'ridge';
+  const rebateBase = base && !ridged;
+  const rebateTip = tip && !ridged;
   const hasSplits = p.splitWidths.length > 0 || p.splitDepths.length > 0;
   const onBed = recessesOnBed(p);
   return {
@@ -491,6 +536,9 @@ export function flagsOf(p: SettledParams): Flags {
     rebateBase,
     rebateTip,
     hasRebate: rebateBase || rebateTip,
+    ridgeBase: base && ridged,
+    ridgeTip: tip && ridged,
+    hasRidge: (base || tip) && ridged,
     headBridged: onBed.head && p.bridgeLayers > 0,
     nutBridged: onBed.nut && p.bridgeLayers > 0,
     joinedSplitPosts: p.splitPostsJoined && hasSplits,
@@ -550,7 +598,6 @@ export function layoutSpecOf(p: SettledParams, f: Flags, d: Dims): LayoutSpec {
   };
 }
 
-/** The frame's wall panels, as the panel layout functions take them. */
 /** The dovetail joint's sizes, as the seam geometry takes them. */
 export function dovetailSpecOf(p: SettledParams): DovetailSpec {
   return {
@@ -563,6 +610,27 @@ export function dovetailSpecOf(p: SettledParams): DovetailSpec {
   };
 }
 
+/** The ridges beside the posts, as the ridge layout takes them. */
+export function ridgeSpecOf(p: SettledParams, f: Flags): RidgeSpec {
+  // In from the edge past its chamfer, and past the panel where there is one.
+  const chamfer = p.plateChamferTop || p.plateChamferBottom ? p.plateEdgeChamfer : 0;
+  const start = (panelled: boolean) => Math.max(chamfer, panelled ? p.panelCover + p.panelGrooveWidth : 0);
+  return {
+    clearance: p.postRebateClearance,
+    width: p.postRebateRidgeWidth + p.postRebateRidgeHeight,
+    start: {
+      front: start(p.grooveFront),
+      back: start(p.grooveBack),
+      left: start(p.grooveLeft),
+      right: start(p.grooveRight),
+    },
+    cornerReach: p.postSize - p.cornerInnerChamfer,
+    edgeReach: f.thinIntermediates ? p.postThin : p.postSize,
+    cornersOnly: p.postRebatePosts === 'corners',
+  };
+}
+
+/** The frame's wall panels, as the panel layout functions take them. */
 export function panelSpecOf(p: SettledParams): PanelSpec {
   return {
     cover: p.panelCover,

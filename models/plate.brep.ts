@@ -1,9 +1,10 @@
 /**
  * The stock plate, as it prints: rounded corners, the edge chamfer on both
- * faces, and a counterbored M5 hole at each corner column, its roof bridged. The same
+ * faces, a counterbored M5 hole at each corner column, its roof bridged, and a rebate for
+ * each corner post in the other face. The same
  * part serves as the top plate, turned over.
  */
-import { chamferedSlabVolume, rigframe } from '../src/index.js';
+import { chamferedSlabVolume, cornerPostProfile, rigframe } from '../src/index.js';
 import { single } from './scene.js';
 
 const frame = rigframe();
@@ -14,7 +15,14 @@ const circle = (dia: number) => (Math.PI * dia * dia) / 4;
 // The bridging steps: a slot the hole's width clipped by the counterbore, then a square on the hole.
 const [r, h] = [p.counterboreDiameter / 2, d.boltHoleD / 2];
 const steps = 2 * (h * Math.sqrt(r * r - h * h) + r * r * Math.asin(h / r)) + d.boltHoleD ** 2;
-// The slab, less a through hole and a bridged counterbore at each column.
+// Each corner post's rebate: its section, grown by the clearance on its inner sides and cut off at
+// the plate edge, less the hole it stands over. It is as deep as the edge chamfer, so it takes
+// what that left along the edge it opens on.
+const [s, c, ch] = [p.postSize, p.postRebateClearance, p.plateEdgeChamfer];
+const pocket = cornerPostProfile(s + c, p.cornerInnerChamfer + (2 - Math.SQRT2) * c, p.plateCornerRadius).area();
+const chamfered = ((ch * ch) / 2) * (2 * (s + c - p.plateCornerRadius) + (Math.PI / 2) * (p.plateCornerRadius - ch / 3));
+const rebates = 4 * ((pocket - circle(d.boltHoleD)) * p.postRebateDepth - chamfered);
+// The slab, less a through hole, a bridged counterbore and a rebate at each column.
 const volume =
   chamferedSlabVolume({
     width: p.boxWidth,
@@ -26,7 +34,8 @@ const volume =
   frame.fastenerCenters.length *
     (circle(d.boltHoleD) * p.plateThickness +
       (circle(p.counterboreDiameter) - circle(d.boltHoleD)) * d.headSeatDepth +
-      (steps - p.bridgeLayers * circle(d.boltHoleD)) * p.bridgeLayerHeight);
+      (steps - p.bridgeLayers * circle(d.boltHoleD)) * p.bridgeLayerHeight) -
+  rebates;
 
 export const expected = {
   bounds: { xMin: 0, xMax: p.boxWidth, yMin: 0, yMax: p.boxDepth, zMin: 0, zMax: p.plateThickness },

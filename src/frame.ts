@@ -31,6 +31,7 @@ import {
   flagsOf,
   layoutSpecOf,
   panelSpecOf,
+  ridgeSpecOf,
   settle,
   withBays,
   type Dims,
@@ -68,6 +69,7 @@ import { panel } from './panel.js';
 import { plate, type PlateSpec } from './plate.js';
 import { blockPost, cornerPost } from './post.js';
 import { centredRect, cornerAngle, cornerPostProfile, placeProfile } from './profiles.js';
+import { postRidges, type Ridge } from './ridges.js';
 import { boxBetween, common, cutTools, fuseSolids } from './solid.js';
 import { validate } from './validate.js';
 
@@ -146,6 +148,8 @@ export interface Rigframe {
   readonly wallBodyRects: readonly Rect[];
   /** With `panelLip`, the lip recess at each end of each panel's groove, two per `wallRects` entry. */
   readonly wallLipRects: readonly Rect[];
+  /** With `postRebateStyle` `ridge`, each ridge that stands beside a post, in plan. */
+  readonly ridges: readonly Ridge[];
   /** The bore every post column is cut with. */
   readonly bore: BoreSpec;
 
@@ -154,14 +158,14 @@ export interface Rigframe {
   /** z of the plate face tier k's posts stand on. */
   tierZ(k: number): number;
 
-  /** Whether a post is rebated: every post, or only those built to the corner profile. */
+  /** Whether a post's ends seat in pockets: every post, or only those built to the corner profile. */
   postRebated(cornerProfile: boolean): boolean;
   /** How far a post reaches into the plate below / above it: its spigots. */
   postBaseExtension(cornerProfile: boolean): number;
   postTipExtension(cornerProfile: boolean): number;
   /** Height of a post part spanning a clear bay height `h`, spigots included. */
   postPartHeight(cornerProfile: boolean, h?: number): number;
-  /** Every rebated post's outline where it meets a plate. */
+  /** Every pocketed post's outline where it meets a plate. */
   postFootprints(): PostFootprint[];
 
   /**
@@ -248,6 +252,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
   const wallRects = p.panelSeatsInPosts ? wallPanelRects(layout, panelSpec) : [];
   const wallBodyRects = p.panelSeatsInPosts && p.panelFlush ? wallPanelBodyRects(layout, panelSpec) : [];
   const lipRects = p.panelSeatsInPosts && p.panelLip ? wallLipRects(wallRects, p.panelLipSize, p.boxWidth, p.boxDepth) : [];
+  const ridges = f.hasRidge ? postRidges(layout, ridgeSpecOf(p, f)) : [];
   const bore: BoreSpec = {
     diameter: d.postBoreD,
     depth: p.boltEngagement,
@@ -339,7 +344,8 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     // Only the top plate's outer face is z = t; the rest face out (or have no recess) at z = 0.
     const outerFace = top ? 'top' : 'bottom';
     const centers = fastenerCenters.map(([x, y]): Vec2 => [x + ox, y + oy]);
-    const grooves = wallRects.map((g): Rect => [g[0] + ox, g[1] + oy, g[2] + ox, g[3] + oy]);
+    const onFootprint = (g: Rect): Rect => [g[0] + ox, g[1] + oy, g[2] + ox, g[3] + oy];
+    const grooves = wallRects.map(onFootprint);
     return {
       width,
       depth,
@@ -386,6 +392,18 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
             clearance: p.postRebateClearance,
             top: f.rebateBase && !top,
             bottom: f.rebateTip && !bottom,
+          }
+        : undefined,
+      // On the same faces.
+      ridges: f.hasRidge
+        ? {
+            ridges: ridges
+              .map((r) => ({ ...r, rect: onFootprint(r.rect) }))
+              .filter((r) => rectsInRect([r.rect], region).length > 0),
+            crest: p.postRebateRidgeWidth,
+            height: p.postRebateRidgeHeight,
+            top: f.ridgeBase && !top,
+            bottom: f.ridgeTip && !bottom,
           }
         : undefined,
     };
@@ -575,6 +593,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     wallRects,
     wallBodyRects,
     wallLipRects: lipRects,
+    ridges,
     bore,
     plateZ,
     tierZ,

@@ -51,7 +51,7 @@ extension for anything run outside the `brep` CLI. Only erasable TypeScript is a
 
 ### Source
 
-One file per concern. The first seven are arithmetic and need no kernel.
+One file per concern. The first eight are arithmetic and need no kernel.
 
 | File | Contents |
 | --- | --- |
@@ -60,6 +60,7 @@ One file per concern. The first seven are arithmetic and need no kernel.
 | `iso.ts` | The ISO 261 coarse pitch, ISO 4762 socket cap head, ISO 4032 hex nut and ISO 7089 washer tables |
 | `outline.ts` | Closed 2D outlines of lines and arcs: exact area, rigid moves, the mitred offset, the brepjs drawing |
 | `layout.ts` | Post layout and placement, the columns, the seams, the sub-plate grid, the wall panels |
+| `ridges.ts` | Where the ridges beside the posts stand (`postRebateStyle: 'ridge'`) |
 | `dovetail.ts` | The dovetail split joint in plan: the tabs along each seam, a sub-plate's outline, the pin channels |
 | `profiles.ts` | Post outlines — rounded corner, rectangle — placed in plate coordinates |
 | `validate.ts` | The checks, in order |
@@ -83,7 +84,7 @@ One file per concern. The first seven are arithmetic and need no kernel.
 | render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
-| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pin, a plate of another footprint, and the frame-wide checks |
+| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pin, a plate of another footprint, and the frame-wide checks |
 | tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end |
 | web | `tests/web.test.ts` | The configurator's form has a field for every parameter, at the library's default and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
 
@@ -156,7 +157,8 @@ slicer.
 
 - **One print orientation per part, chosen for the part**: the face that must be flat or finished
   goes on the bed, and loads run along the layers where they can, as a print is weakest across
-  them. Plates print as modelled, z = 0 down; posts stand on an end; panels lie on a broad face, a
+  them. Plates print as modelled, z = 0 down, or turned over where only the underside holds posts
+  (`printsTurned`); posts stand on an end; panels lie on a broad face, a
   locked panel on its outer face with its lips up. `printableParts()` exports each part so, and a
   new part declares its own.
 - **A flat face on the bed**, covering the part's footprint. An option that would take it away is
@@ -176,7 +178,7 @@ A combination that can't print fails validation, naming the parameter, like any 
 
 ## Conventions
 
-- **The project's vocabulary**: an edge is *chamfered*, a post end *rebated*, a plate *split*; a
+- **The project's vocabulary**: an edge is *chamfered*, a post end *rebated* (in a *pocket*, or between *ridges*), a plate *split*; a
   hole that passes right through is a *through hole*, one that stops is a *bore*; a fit allowance
   is a *clearance*.
 - **Names**: parameters are camelCase. `D` ends a diameter (`boltHoleD`), a depth is `Depth`, a

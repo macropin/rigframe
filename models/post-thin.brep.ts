@@ -7,7 +7,7 @@ const p = frame.params;
 const s = p.postSize;
 
 export const expected = {
-  bounds: { xMin: 0, xMax: s, yMin: (s - p.postThin) / 2, yMax: (s + p.postThin) / 2, zMin: 0, zMax: frame.dims.postHeight },
+  bounds: { xMin: 0, xMax: s, yMin: (s - p.postThin) / 2, yMax: (s + p.postThin) / 2, zMin: 0, zMax: frame.postPartHeight(false) },
   tolerancePct: 0.01,
 };
 

@@ -1,6 +1,6 @@
 /**
  * A plate: the chamfered, rounded-corner slab with a fastener pocket at each
- * column, panel grooves, and post rebates.
+ * column, panel grooves, and post rebates: pockets, or ridges standing on it.
  *
  * The columns, grooves and rebate outlines are passed in rather than computed
  * here, so the plate stays decoupled from the post layout: the frame passes its
@@ -11,14 +11,15 @@
  * bottom plate and z = thickness for a top one, and its grooves go in the other
  * face, so the per-edge grooves line up whatever the plate's role.
  */
-import { chamfer, edgeFinder, getBounds, translate, unwrap, type Shape3D, type ValidSolid } from 'brepjs';
+import { chamfer, edgeFinder, getBounds, rotate, translate, unwrap, type Shape3D, type ValidSolid } from 'brepjs';
 
 import type { PinChannel } from './dovetail.js';
 import { platePocket, teardropHole, type Recess } from './fasteners.js';
 import type { Rect, Vec2 } from './layout.js';
-import type { Outline } from './outline.js';
+import { Outline } from './outline.js';
+import type { Ridge } from './ridges.js';
 import { chamferedSlab, type SlabSpec } from './slab.js';
-import { boxBetween, common, cutTools, prism, single } from './solid.js';
+import { boxBetween, common, cutTools, fuseSolids, prism, single } from './solid.js';
 
 const EPS = 0.01;
 
@@ -31,6 +32,19 @@ export interface PlateRebates {
   /** Cut them in the z = thickness face (the bases of the posts standing on it). */
   readonly top: boolean;
   /** Cut them in the z = 0 face (the tops of the posts below it). */
+  readonly bottom: boolean;
+}
+
+/** The ridges that stand beside the posts (see `ridges.ts`). */
+export interface PlateRidges {
+  /** Each ridge in plan, in plate coordinates. */
+  readonly ridges: readonly Ridge[];
+  readonly height: number;
+  /** Thickness at the top; the foot is wider by the 45° slope. */
+  readonly crest: number;
+  /** Stand them on the z = thickness face. */
+  readonly top: boolean;
+  /** Hang them from the z = 0 face. */
   readonly bottom: boolean;
 }
 
@@ -71,6 +85,7 @@ export interface PlateSpec extends SlabSpec {
   /** In place of `clip`: the sub-plate cut to its jointed seams. */
   readonly joint?: PlateJoint | undefined;
   readonly rebates?: PlateRebates | undefined;
+  readonly ridges?: PlateRidges | undefined;
 }
 
 /** The negatives a plate is cut with, in plate coordinates. */
@@ -127,7 +142,39 @@ export function plate(spec: PlateSpec): ValidSolid {
     const region = boxBetween(c[0], c[1], -EPS, c[2], c[3], spec.thickness + EPS);
     blank = single(common(blank, region));
   }
+  const ridges = ridgeSolids(spec);
+  if (ridges.length > 0) blank = fuseSolids([blank, ...ridges]);
   return cutTools(blank, plateTools(spec));
+}
+
+/** The ridges, each rooted in the plate as deep as it is high, or to mid-thickness. */
+function ridgeSolids(spec: PlateSpec): ValidSolid[] {
+  const r = spec.ridges;
+  if (!r) return [];
+  const t = spec.thickness;
+  const root = Math.min(r.height, t / 2);
+  return r.ridges.flatMap((ridge) => [
+    ...(r.top ? [wedge(ridge, r.crest, t - root, t, t + r.height)] : []),
+    ...(r.bottom ? [wedge(ridge, r.crest, root, 0, -r.height)] : []),
+  ]);
+}
+
+/** A ridge from its root to the plate's face at full width, then upright on its post's side and sloped on the other to its crest. */
+function wedge({ rect: [x0, y0, x1, y1], falls: [fx, fy] }: Ridge, crest: number, root: number, face: number, top: number): ValidSolid {
+  // The section, across the ridge and up.
+  const [dir, lo, hi, from, to] = fx !== 0 ? [fx, x0, x1, y0, y1] : [fy, y0, y1, x0, x1];
+  const [near, far] = dir > 0 ? [lo, hi] : [hi, lo];
+  // Drawn across XY and extruded down -Z, then turned as `teardropHole` turns its own.
+  const u = (at: number) => (fx !== 0 ? at : -at);
+  const section = Outline.polygon([
+    [u(near), root],
+    [u(far), root],
+    [u(far), face],
+    [u(near + dir * crest), top],
+    [u(near), top],
+  ]);
+  const alongY = rotate(prism(section.drawing(), -to, to - from), 90, { axis: [1, 0, 0] });
+  return fx !== 0 ? alongY : rotate(alongY, -90, { axis: [0, 0, 1] });
 }
 
 /**

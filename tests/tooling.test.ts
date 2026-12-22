@@ -56,9 +56,9 @@ describe('bill of materials', () => {
     ['joiner fasteners', { postFastening: 'joiner' }, { plate: 2, post: 4, bolt: 8, joiner: 4 }],
     // A washer under each head, none under a nut.
     ['no washers', {}, { washer: 0 }],
-    ['washers', { boltWasher: true }, { bolt: 8, washer: 8 }],
-    ['washers, joiner', { boltWasher: true, postFastening: 'joiner', ...SPLIT }, { bolt: 16, washer: 16 }],
-    ['washers, through levels', { boltWasher: true, postFastening: 'through', levels: 2 }, { rod: 4, nut: 4, washer: 4 }],
+    ['washers', { boltWasher: true, plateThickness: 10 }, { bolt: 8, washer: 8 }],
+    ['washers, joiner', { boltWasher: true, plateThickness: 10, postFastening: 'joiner', ...SPLIT }, { bolt: 16, washer: 16 }],
+    ['washers, through levels', { boltWasher: true, plateThickness: 10, postFastening: 'through', levels: 2 }, { rod: 4, nut: 4, washer: 4 }],
     ['two levels', { levels: 2, postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
     ['three levels', { levels: 3, postFastening: 'through' }, { plate: 4, post: 12, rod: 4, nut: 4 }],
     ['unequal bays', { bayHeights: [110, 40], postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
@@ -89,13 +89,13 @@ describe('bill of materials', () => {
 
   test('a blind bolt is the longest standard screw its bore takes', () => {
     const [row] = bom(rigframe()).filter((r) => r.part === 'bolt');
-    // 8 mm plate, a head sunk 5 mm and a 16 mm bore: 19 mm under the head.
-    assert.match(row!.note, /M5 × 16 .*up to 19 mm/);
+    // 8 mm plate, a head sunk 5 mm, a post seated 1.5 mm and its 16 mm bore: 17.5 mm under the head.
+    assert.match(row!.note, /M5 × 16 .*up to 17\.5 mm/);
   });
 
   test('a bolt reaches from under its head, whatever its seat', () => {
     const reach = (params: Partial<RigframeParams>) =>
-      bom(rigframe(params)).filter((r) => r.part === 'bolt').map((r) => /up to ([\d.]+) mm/.exec(r.note)![1]);
+      bom(rigframe({ postRebate: 'none', ...params })).filter((r) => r.part === 'bolt').map((r) => /up to ([\d.]+) mm/.exec(r.note)![1]);
     // Flush, the head is where it was: over its bridging steps, or on a washer.
     assert.deepEqual(reach({ bridgeLayers: 0 }), ['19']);
     assert.deepEqual(reach({ boltWasher: true }), ['19']);
@@ -105,10 +105,13 @@ describe('bill of materials', () => {
     // On the plate's face: all 8 mm of it, and the washer.
     assert.deepEqual(reach({ boltCounterbore: false }), ['24']);
     assert.deepEqual(reach({ boltCounterbore: false, boltWasher: true }), ['25']);
+    // A pocket brings the post's end 1.5 mm nearer the head; ridges leave it on the plate's face.
+    assert.deepEqual(reach({ postRebate: 'both' }), ['17.5']);
+    assert.deepEqual(reach({ postRebate: 'both', postRebateStyle: 'ridge' }), ['19']);
   });
 
   test('washers are listed by their size', () => {
-    const [row] = bom(rigframe({ boltWasher: true })).filter((r) => r.part === 'washer');
+    const [row] = bom(rigframe({ boltWasher: true, postRebate: 'none' })).filter((r) => r.part === 'washer');
     assert.match(row!.note, /^M5 plain washer, 10 mm across, 1 mm thick, 1 under each bolt head$/);
   });
 
@@ -132,6 +135,9 @@ function turned(shape: ValidSolid, over: number, turn: number): ValidSolid {
   return translate(moved, [-b.xMin, -b.yMin, -b.zMin]);
 }
 
+/** A part turned over, or not, with its bounds back at the origin. */
+const turnedOver = (shape: ValidSolid, over: boolean) => turned(shape, over ? 180 : 0, 0);
+
 /** Whether two solids are one and the same, the second moved to the origin as the first is. */
 function fills(a: ValidSolid, b: ValidSolid): boolean {
   const there = turned(b, 0, 0);
@@ -142,6 +148,13 @@ function fills(a: ValidSolid, b: ValidSolid): boolean {
 describe('printable parts', () => {
   const cases: [string, Partial<RigframeParams>, Record<string, number>][] = [
     ['default', {}, { plate: 2, 'corner-post': 4 }],
+    // Ridges stand on both plates alike.
+    ['ridges', { postRebateStyle: 'ridge' }, { plate: 2, 'corner-post': 4 }],
+    [
+      'ridges, through',
+      { postRebateStyle: 'ridge', postFastening: 'through', postsAlongWidth: 1 },
+      { 'bottom-plate': 1, 'top-plate': 1, 'corner-post': 4, 'thin-post': 2 },
+    ],
     ['thin', { postsAlongWidth: 2, intermediatePostStyle: 'thin' }, { plate: 2, 'corner-post': 4, 'thin-post': 4 }],
     // The front corner posts carry the front panel's groove; the back ones don't.
     [
@@ -274,6 +287,33 @@ describe('printable parts', () => {
         });
       }
       for (const p of listed) assert.equal(p.found, p.count, `${p.name}s in the frame`);
+    });
+  }
+
+  // The first layer's area, over the plate's own footprint less its bolt recess and edge chamfer.
+  for (const [name, params, turned] of [
+    ['pockets', {}, ['top']],
+    ['ridges', { postRebateStyle: 'ridge' }, ['top']],
+    ['ridges over the posts of two levels', { postRebateStyle: 'ridge', postRebate: 'top', levels: 2 }, ['middle', 'top']],
+    ['ridges under the posts of two levels', { postRebateStyle: 'ridge', postRebate: 'bottom', levels: 2 }, []],
+    ['no rebates', { postRebate: 'none' }, []],
+  ] as const) {
+    test(`a plate prints with what holds the posts facing up: ${name}`, () => {
+      const frame = rigframe({ postFastening: 'through', ...params } as Partial<RigframeParams>);
+      for (const part of printableParts(frame).filter((p) => p.kind === 'plate')) {
+        const role = part.name.replace('-plate', '') as 'bottom' | 'middle' | 'top';
+        const built = frame.plate(role);
+        const over = (turned as readonly string[]).includes(role);
+        assert.ok(fills(part.shape, turnedOver(built, over)), `${part.name} ${over ? 'turned over' : 'as modelled'}`);
+        // Its flat outer face is on the bed: no pocket or ridge there.
+        const b = getBounds(part.shape);
+        const layer = shared(part.shape, boxBetween(b.xMin - 1, b.yMin - 1, 0, b.xMax + 1, b.yMax + 1, 0.1)) / 0.1;
+        const { params: p, dims: d } = frame;
+        const inset = p.plateEdgeChamfer;
+        const footprint = (p.boxWidth - 2 * inset) * (p.boxDepth - 2 * inset);
+        const cuts = 4 * (d.columnPlateHoleD ** 2 + p.plateCornerRadius ** 2);
+        assert.ok(layer > footprint - cuts, `${part.name} stands on its whole outer face`);
+      }
     });
   }
 

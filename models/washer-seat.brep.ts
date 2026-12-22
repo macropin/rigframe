@@ -11,8 +11,9 @@ import { compound, translate, type ValidSolid } from 'brepjs';
 import { boxBetween, common, cutTools, isoScrew, platePocket, postPocket, rigframe, roundHole, single as solid } from '../src/index.js';
 import type { PlacedPart, Rigframe } from '../src/index.js';
 
-const plain = rigframe();
-const washered = rigframe({ boltWasher: true });
+// Flat-ended posts: a rebate and a washer's counterbore would meet through the stock plate.
+const plain = rigframe({ postRebate: 'none' });
+const washered = rigframe({ postRebate: 'none', boltWasher: true });
 const SIZE = 24;
 const GAP = 8;
 const POST = 20;

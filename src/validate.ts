@@ -5,10 +5,11 @@
  * The checks run in order, the most fundamental for a given input first. A failed
  * check throws a `DesignError`.
  */
-import { dovetailSpecOf, layoutSpecOf, type Dims, type Flags, type SettledParams } from './config.js';
+import { dovetailSpecOf, layoutSpecOf, ridgeSpecOf, type Dims, type Flags, type SettledParams } from './config.js';
 import { dovetailTabs, junctionRadius, pinHoleD, pinShift } from './dovetail.js';
 import { minPostGap, postCenters, seams } from './layout.js';
 import { check } from './params.js';
+import { ridgesClear } from './ridges.js';
 import { columnToGroove, thinnestWeb } from './webs.js';
 
 const COS30 = Math.cos(Math.PI / 6);
@@ -170,24 +171,40 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     p.postRebate === 'none' || p.postRebate === 'bottom' || p.postRebate === 'top' || p.postRebate === 'both',
     'postRebate must be "none", "bottom", "top" or "both"',
   );
+  check(
+    p.postRebateStyle === 'pocket' || p.postRebateStyle === 'ridge',
+    'postRebateStyle must be "pocket" or "ridge"',
+  );
   check(!f.hasRebate || p.postRebateDepth > 0, 'postRebateDepth must be positive when post rebates are on');
-  check(!f.hasRebate || p.postRebateClearance >= 0, 'postRebateClearance must be non-negative');
+  check(!(f.hasRebate || f.hasRidge) || p.postRebateClearance >= 0, 'postRebateClearance must be non-negative');
   check(
     p.postRebatePosts === 'all' || p.postRebatePosts === 'corners',
     'postRebatePosts must be "all" or "corners"',
   );
   check(!f.hasRebate || p.postRebateDepth < p.plateThickness, 'postRebateDepth must be less than plateThickness');
+  // Rebates are the default: say how to do without the pocket.
+  const unpocketed = "; or set postRebateStyle: 'ridge', which cuts no pocket, or postRebate: 'none'";
   check(
     !f.hasRebate || !p.boltCounterbore || p.postRebateDepth + p.counterboreDepth < p.plateThickness,
-    'the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth, counterboreDepth or bridgeLayers, or thicken the plate)',
+    `the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth, counterboreDepth or bridgeLayers, or thicken the plate${unpocketed})`,
   );
   check(
     !f.hasRebate || !(f.throughMode && p.nutPocket) || p.postRebateDepth + p.nutPocketDepth < p.plateThickness,
-    'the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth, nutPocketDepth or bridgeLayers, or thicken the plate)',
+    `the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth, nutPocketDepth or bridgeLayers, or thicken the plate${unpocketed})`,
   );
   check(
-    p.levels === 1 || p.postRebate !== 'both' || 2 * p.postRebateDepth < p.plateThickness,
+    p.levels === 1 || !(f.rebateBase && f.rebateTip) || 2 * p.postRebateDepth < p.plateThickness,
     'post rebates on both faces of a middle plate would meet through it (need 2*postRebateDepth < plateThickness)',
+  );
+
+  check(
+    !f.hasRidge || (p.postRebateRidgeHeight > 0 && p.postRebateRidgeHeight < shortestBay),
+    'postRebateRidgeHeight must be positive and less than the clear height of every bay',
+  );
+  check(!f.hasRidge || p.postRebateRidgeWidth > 0, 'postRebateRidgeWidth must be positive');
+  check(
+    p.levels === 1 || !(f.ridgeBase && f.ridgeTip),
+    'ridges on both faces of a middle plate would leave it no flat face to print on (set postRebate to "bottom" or "top")',
   );
 
   // --- panels (full grooves in flush posts) -------------------------------
@@ -309,6 +326,26 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     !f.hasSplits || minPostGap(postCenters(layoutSpecOf(p, f, d))) > p.postSize - 1e-6,
     'split posts would overlap their neighbours (reduce splits/posts or enlarge the box)',
   );
+
+  // --- post ridges --------------------------------------------------------
+  // Along a post's side face, from the plate's edge chamfer or the wall panel to the
+  // face's inner end, no shorter than its foot is wide; and clear of the next post.
+  if (f.hasRidge) {
+    const ridge = ridgeSpecOf(p, f);
+    const start = Math.max(...Object.values(ridge.start));
+    check(
+      ridge.cornerReach - start >= ridge.width,
+      'no room for a ridge beside the corner posts: it runs from the plate edge chamfer, or the wall panel, to the inner chamfer (reduce cornerInnerChamfer, postRebateRidgeHeight or postRebateRidgeWidth, or increase postSize)',
+    );
+    check(
+      ridge.cornersOnly || p.postsAlongWidth + p.postsAlongDepth === 0 || ridge.edgeReach - start >= ridge.width,
+      'no room for a ridge beside the intermediate posts: it runs from the plate edge chamfer, or the wall panel, to their inner face (increase postThin or postSize, or reduce postRebateRidgeHeight or postRebateRidgeWidth)',
+    );
+    check(
+      ridgesClear(layoutSpecOf(p, f, d), ridge),
+      'a ridge beside one post would foul the next (reduce postRebateRidgeHeight, postRebateRidgeWidth or the posts along that edge, or enlarge the box)',
+    );
+  }
 
   // --- thinnest web -------------------------------------------------------
   // The checks above only keep the cuts from meeting: this asks for more between them.

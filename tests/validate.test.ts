@@ -13,6 +13,9 @@ type Case = readonly [name: string, params: Partial<RigframeParams> | Record<str
 const THIN1 = { postsAlongWidth: 1, intermediatePostStyle: 'thin' } as const;
 /** A thin post as shallow as its bolt hole allows: no counterbore, square plate edges. */
 const THIN_SHALLOW = { ...THIN1, postThin: 8, boltCounterbore: false, plateChamferTop: false, plateChamferBottom: false } as const;
+/** Flat-ended posts: no pocket in the plates, which rebated posts, the default, take. */
+const FLAT = { postRebate: 'none' } as const;
+const RIDGE = { postRebateStyle: 'ridge' } as const;
 const SPLIT = { postsAlongWidth: 1, splitWidths: [1] } as const;
 const DOVE = { ...SPLIT, splitJoint: 'dovetail' } as const;
 const GRID = { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] } as const;
@@ -60,7 +63,7 @@ const cases: readonly Case[] = [
   ['counterbore_too_deep', { counterboreDepth: 10 }, 'counterboreDepth must be less than plateThickness'],
   ['counterbore_too_small', { counterboreDiameter: 3 }, 'counterboreDiameter must exceed'],
   ['m3_ok', { boltDiameter: 3 }],
-  ['m6_ok', { boltDiameter: 6 }],
+  ['m6_ok', { ...FLAT, boltDiameter: 6 }],
   ['m8_counterbore_needs_a_thicker_plate', { boltDiameter: 8 }, 'counterboreDepth must be less than plateThickness'],
   ['m8_thicker_plate_ok', { boltDiameter: 8, plateThickness: 12 }],
   ['untabulated_bolt_size', { boltDiameter: 9 }, 'boltDiameter 9 is not in the ISO tables'],
@@ -92,13 +95,13 @@ const cases: readonly Case[] = [
   // Inverted, the nut pocket is on the underside: 5 mm doesn't fit in 4.7.
   [
     'bridge_deeper_than_nut_pocket',
-    { postFastening: 'through', throughBoltInverted: true, nutPocketDepth: 4.7, bridgeLayers: 2, bridgeLayerHeight: 2.5 },
+    { ...FLAT, postFastening: 'through', throughBoltInverted: true, nutPocketDepth: 4.7, bridgeLayers: 2, bridgeLayerHeight: 2.5 },
     'deeper than the nut pocket',
   ],
   // The head above isn't bridged, so its counterbore needn't hold the steps.
   [
     'bridge_not_the_head_above_ok',
-    { postFastening: 'through', throughBoltInverted: true, counterboreDepth: 0.5, bridgeLayers: 2 },
+    { ...FLAT, postFastening: 'through', throughBoltInverted: true, counterboreDepth: 0.5, bridgeLayers: 2 },
   ],
   // With no recess facing down there is nothing to bridge.
   ['bridge_inert_without_recess_ok', { boltCounterbore: false, bridgeLayers: 2, bridgeLayerHeight: 3 }],
@@ -118,17 +121,21 @@ const cases: readonly Case[] = [
   // Nothing to reach: no pocket, or a cap bolt in each plate.
   ['groove_no_nut_pocket_ok', { ...NEAR, panelGrooveDepth: 6.28, nutPocket: false }],
   // Washers.
-  ['washer_ok', { boltWasher: true }],
-  ['washer_thin_posts_ok', { boltWasher: true, postsAlongWidth: 1 }],
+  ['washer_ok', { ...FLAT, boltWasher: true }],
+  ['washer_thin_posts_ok', { ...FLAT, boltWasher: true, postsAlongWidth: 1 }],
   ['washer_no_counterbore_ok', { boltWasher: true, boltCounterbore: false }],
   ['washer_thickness_zero', { boltWasher: true, washerThickness: 0 }, 'washerThickness must be positive'],
   ['washer_too_small', { boltWasher: true, washerDiameter: 5.3 }, 'washerDiameter must exceed the bolt hole diameter'],
   ['washer_wider_than_cbore', { boltWasher: true, counterboreDiameter: 9.5 }, 'counterboreDiameter must be at least washerDiameter'],
-  ['washer_no_clearance_ok', { boltWasher: true, counterboreDiameter: 10 }],
+  ['washer_no_clearance_ok', { ...FLAT, boltWasher: true, counterboreDiameter: 10 }],
   ['washer_off_unchecked_ok', { washerThickness: 0, washerDiameter: 1 }],
   ['washer_m6_needs_a_thicker_plate', { boltWasher: true, boltDiameter: 6 }, 'plus washerThickness with boltWasher'],
   ['washer_m6_thicker_plate_ok', { boltWasher: true, boltDiameter: 6, plateThickness: 10 }],
   ['washer_over_rebate', { boltWasher: true, postRebate: 'both' }, 'the post rebate and the head counterbore would meet'],
+  // The rebates it meets are the default, so the message says how to do without the pocket.
+  ['washer_over_default_rebate', { boltWasher: true }, "set postRebateStyle: 'ridge'"],
+  ['washer_beside_ridges_ok', { boltWasher: true, postRebateStyle: 'ridge' }],
+  ['washer_over_default_rebate_thicker_plate_ok', { boltWasher: true, plateThickness: 10 }],
   // Post rebates.
   ['rebate_ok', { postRebate: 'both' }],
   ['rebate_m6_bridged', { postRebate: 'both', boltDiameter: 6 }, 'counterboreDepth or bridgeLayers'],
@@ -161,6 +168,31 @@ const cases: readonly Case[] = [
   ['rebate_posts_invalid', { postRebate: 'both', postRebatePosts: 'edges' }, 'postRebatePosts must be'],
   ['rebate_corners_ok', { postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 }],
   ['rebate_one_end_in_a_middle_plate_ok', { ...MIDDLE, postRebate: 'top', postRebateDepth: 4.2 }],
+  // Ridges beside the posts, in place of pockets: they take nothing from the plate.
+  ['rebate_style_invalid', { postRebateStyle: 'groove' }, 'postRebateStyle must be'],
+  ['ridge_ok', { ...RIDGE }],
+  ['ridge_m6_bridged_ok', { ...RIDGE, boltDiameter: 6 }],
+  ['ridge_pocket_depth_inert_ok', { ...RIDGE, postRebateDepth: 9 }],
+  ['ridge_off_unchecked_ok', { ...RIDGE, postRebate: 'none', postRebateRidgeWidth: 0 }],
+  ['ridge_clearance_negative', { ...RIDGE, postRebateClearance: -0.1 }, 'postRebateClearance must be non-negative'],
+  ['ridge_height_zero', { ...RIDGE, postRebateRidgeHeight: 0 }, 'postRebateRidgeHeight must be positive'],
+  ['ridge_taller_than_a_bay', { ...RIDGE, postRebateRidgeHeight: 154 }, 'less than the clear height of every bay'],
+  ['ridge_width_zero', { ...RIDGE, postRebateRidgeWidth: 0 }, 'postRebateRidgeWidth must be positive'],
+  // A middle plate prints on one face, so its ridges stand on the other alone.
+  ['ridge_both_faces_of_a_middle_plate', { ...MIDDLE, ...RIDGE }, 'no flat face to print on'],
+  ['ridge_one_face_of_a_middle_plate_ok', { ...MIDDLE, ...RIDGE, postRebate: 'top' }],
+  // A corner post's side face is 20 - 12 long, and the ridge starts past the 1.5 edge chamfer: no
+  // less than the width of its foot, its height and crest together, is left.
+  ['ridge_corner_face_ok', { ...RIDGE, cornerInnerChamfer: 12, postRebateRidgeWidth: 5 }],
+  ['ridge_corner_face_too_short', { ...RIDGE, cornerInnerChamfer: 12, postRebateRidgeWidth: 5.1 }, 'no room for a ridge beside the corner posts'],
+  // Panelled, it starts at the groove's inner wall, 5 in.
+  ['ridge_beside_panel_ok', { ...RIDGE, ...PANEL, cornerInnerChamfer: 12.7 }],
+  ['ridge_beside_panel_too_short', { ...RIDGE, ...PANEL, cornerInnerChamfer: 12.8 }, 'no room for a ridge beside the corner posts'],
+  ['ridge_thin_post_too_short', { ...RIDGE, ...THIN1, cornerInnerChamfer: 4, postThin: 13, postRebateRidgeWidth: 10.5 }, 'no room for a ridge beside the intermediate posts'],
+  ['ridge_corners_only_ok', { ...RIDGE, ...THIN1, cornerInnerChamfer: 4, postThin: 13, postRebateRidgeWidth: 10.5, postRebatePosts: 'corners' }],
+  // Posts 22.7 apart leave exactly a ridge and its clearance each side between them.
+  ['ridge_between_posts_ok', { ...RIDGE, boxWidth: 65.4, postsAlongWidth: 1 }],
+  ['ridge_fouls_the_next_post', { ...RIDGE, boxWidth: 65.2, postsAlongWidth: 1 }, 'a ridge beside one post would foul the next'],
   // Pass-through fasteners.
   ['through_ok', { postFastening: 'through' }],
   ['through_ignores_engagement', { postFastening: 'through', boltEngagement: 80 }],
@@ -173,7 +205,7 @@ const cases: readonly Case[] = [
   ['rod_bore_too_big', { postFastening: 'through', tieRodClearance: 12 }, 'tie-rod through hole is too large'],
   [
     'nut_pocket_too_deep',
-    { postFastening: 'through', nutPocketDepth: 10 },
+    { ...FLAT, postFastening: 'through', nutPocketDepth: 10 },
     'nutPocketDepth must be less than plateThickness',
   ],
   ['nut_too_small', { postFastening: 'through', nutAcrossFlats: 4 }, 'the nut pocket must exceed'],
@@ -340,23 +372,23 @@ const cases: readonly Case[] = [
   ['joined_no_split_ok', { splitPostsJoined: true }],
   // The thinnest web. Each pair allows the web named at its thickness, and refuses it just over.
   ['min_web_negative', { minWeb: -1 }, 'minWeb must be non-negative'],
-  ['min_web_off_ok', { plateThickness: 5.7 }],
+  ['min_web_off_ok', { ...FLAT, plateThickness: 5.7 }],
   ['min_web_off_lets_a_groove_through_the_edge_ok', { ...PANEL, panelCover: 0 }],
   // Over the bridging steps, which the counterbore is deepened by.
-  ['min_web_head_ok', { minWeb: 2.4 }],
-  ['min_web_head', { minWeb: 2.41 }, 'the bottom plate under the bolt head is 2.40 mm thick, less than 2.41'],
-  ['min_web_head_unbridged_ok', { bridgeLayers: 0, minWeb: 3 }],
-  ['min_web_head_unbridged', { bridgeLayers: 0, minWeb: 3.01 }, 'the bottom plate under the bolt head is 3.00'],
-  ['min_web_head_washer', { boltWasher: true, minWeb: 1.41 }, 'the bottom plate under the bolt head is 1.40'],
+  ['min_web_head_ok', { ...FLAT, minWeb: 2.4 }],
+  ['min_web_head', { ...FLAT, minWeb: 2.41 }, 'the bottom plate under the bolt head is 2.40 mm thick, less than 2.41'],
+  ['min_web_head_unbridged_ok', { ...FLAT, bridgeLayers: 0, minWeb: 3 }],
+  ['min_web_head_unbridged', { ...FLAT, bridgeLayers: 0, minWeb: 3.01 }, 'the bottom plate under the bolt head is 3.00'],
+  ['min_web_head_washer', { ...FLAT, boltWasher: true, minWeb: 1.41 }, 'the bottom plate under the bolt head is 1.40'],
   ['min_web_head_no_counterbore_ok', { boltCounterbore: false, minWeb: 4 }],
   ['min_web_head_over_rebate_ok', { postRebate: 'both', minWeb: 0.9 }],
   ['min_web_head_over_top_rebate', { postRebate: 'top', minWeb: 0.91 }, 'the top plate under the bolt head is 0.90'],
   ['min_web_head_over_bottom_rebate', { postRebate: 'bottom', minWeb: 0.91 }, 'the bottom plate under the bolt head is 0.90'],
-  ['min_web_nut_ok', { postFastening: 'through', nutPocketDepth: 6, minWeb: 2 }],
-  ['min_web_nut', { postFastening: 'through', nutPocketDepth: 6, minWeb: 2.01 }, 'the top plate under the nut is 2.00'],
+  ['min_web_nut_ok', { ...FLAT, postFastening: 'through', nutPocketDepth: 6, minWeb: 2 }],
+  ['min_web_nut', { ...FLAT, postFastening: 'through', nutPocketDepth: 6, minWeb: 2.01 }, 'the top plate under the nut is 2.00'],
   [
     'min_web_nut_inverted',
-    { postFastening: 'through', throughBoltInverted: true, nutPocketDepth: 6, minWeb: 2.01 },
+    { ...FLAT, postFastening: 'through', throughBoltInverted: true, nutPocketDepth: 6, minWeb: 2.01 },
     'the bottom plate under the nut is 2.00',
   ],
   ['min_web_under_groove_ok', { ...PANEL, boltCounterbore: false, panelGrooveDepth: 6.5, minWeb: 1.5 }],
@@ -374,26 +406,26 @@ const cases: readonly Case[] = [
     'a middle plate between the cuts in its two faces is 1.00',
   ],
   ['min_web_middle_rebates', { ...MIDDLE, postRebate: 'both', postRebateDepth: 3, minWeb: 2.01 }, 'a middle plate between the cuts in its two faces is 2.00'],
-  ['min_web_lip_ok', { ...PANEL, minWeb: 2 }],
-  ['min_web_lip', { ...PANEL, minWeb: 2.01 }, 'the lip outboard of a panel groove is 2.00'],
+  ['min_web_lip_ok', { ...FLAT, ...PANEL, minWeb: 2 }],
+  ['min_web_lip', { ...FLAT, ...PANEL, minWeb: 2.01 }, 'the lip outboard of a panel groove is 2.00'],
   ['min_web_no_lip', { ...PANEL, panelCover: 0, minWeb: 0.1 }, 'the lip outboard of a panel groove is 0.00'],
-  ['min_web_shoulder_ok', { ...PANEL, panelLip: true, panelLipSize: 3, minWeb: 1 }],
-  ['min_web_shoulder', { ...PANEL, panelLip: true, panelLipSize: 3, minWeb: 1.01 }, "the shoulder that catches a panel's lip is 1.00"],
+  ['min_web_shoulder_ok', { ...FLAT, ...PANEL, panelLip: true, panelLipSize: 3, minWeb: 1 }],
+  ['min_web_shoulder', { ...FLAT, ...PANEL, panelLip: true, panelLipSize: 3, minWeb: 1.01 }, "the shoulder that catches a panel's lip is 1.00"],
   // A thin post's column is 7.5 in: its counterbore stops 2.75 short of the edge.
-  ['min_web_thin_edge_ok', { ...THIN1, bridgeLayers: 0, minWeb: 2.75 }],
-  ['min_web_thin_edge', { ...THIN1, bridgeLayers: 0, minWeb: 2.76 }, 'the plate between the column of a thin post and the plate edge is 2.75'],
+  ['min_web_thin_edge_ok', { ...FLAT, ...THIN1, bridgeLayers: 0, minWeb: 2.75 }],
+  ['min_web_thin_edge', { ...FLAT, ...THIN1, bridgeLayers: 0, minWeb: 2.76 }, 'the plate between the column of a thin post and the plate edge is 2.75'],
   // Its groove's corner is [6, 2.5] from the column, 6.5 away.
-  ['min_web_thin_groove_ok', { ...THIN1, ...PANEL, minWeb: 1.75 }],
-  ['min_web_thin_groove', { ...THIN1, ...PANEL, minWeb: 1.76 }, 'the plate between the column of a thin post and a panel groove is 1.75'],
+  ['min_web_thin_groove_ok', { ...FLAT, ...THIN1, ...PANEL, minWeb: 1.75 }],
+  ['min_web_thin_groove', { ...FLAT, ...THIN1, ...PANEL, minWeb: 1.76 }, 'the plate between the column of a thin post and a panel groove is 1.75'],
   // Panels on the other edges only: the thin post carries no groove.
-  ['min_web_thin_no_groove_ok', { ...THIN1, panelSeatsInPosts: true, grooveLeft: true, minWeb: 2 }],
+  ['min_web_thin_no_groove_ok', { ...FLAT, ...THIN1, panelSeatsInPosts: true, grooveLeft: true, minWeb: 2 }],
   // The recess stops over the groove: 12 - 5 - 4 between their depths, and 1.75 in plan.
   ['min_web_groove_below_recess_ok', { ...THIN1, ...PANEL, plateThickness: 12, minWeb: 2 }],
   // The joiner's hex is 4.85 out to its corners; the lip recess is [6, 0.5] from the column.
-  ['min_web_joiner_groove_ok', { ...THIN1, ...PANEL, panelLip: true, postFastening: 'joiner', minWeb: 1.17 }],
+  ['min_web_joiner_groove_ok', { ...FLAT, ...THIN1, ...PANEL, panelLip: true, postFastening: 'joiner', minWeb: 1.17 }],
   [
     'min_web_joiner_groove',
-    { ...THIN1, ...PANEL, panelLip: true, postFastening: 'joiner', minWeb: 1.18 },
+    { ...FLAT, ...THIN1, ...PANEL, panelLip: true, postFastening: 'joiner', minWeb: 1.18 },
     'a thin post between its bore and a panel groove is 1.17',
   ],
   // The column is 12 - 2√2 inside the R12 round, less the hex's corners.
@@ -417,8 +449,8 @@ const cases: readonly Case[] = [
     { ...GRID, cornerInnerChamfer: 13, boltCounterbore: false, cornerPostOutset: 1, minWeb: 2.86 },
     'a corner post between its bore and its inner chamfer is 2.85',
   ],
-  ['min_web_behind_groove_ok', { ...PANEL, panelCover: 3, cornerInnerChamfer: 13, minWeb: 1 }],
-  ['min_web_behind_groove', { ...PANEL, panelCover: 3, cornerInnerChamfer: 13, minWeb: 1.01 }, 'a corner post behind a panel groove is 1.00'],
+  ['min_web_behind_groove_ok', { ...FLAT, ...PANEL, panelCover: 3, cornerInnerChamfer: 13, minWeb: 1 }],
+  ['min_web_behind_groove', { ...FLAT, ...PANEL, panelCover: 3, cornerInnerChamfer: 13, minWeb: 1.01 }, 'a corner post behind a panel groove is 1.00'],
   [
     'min_web_between_grooves',
     { ...THIN1, ...PANEL, intermediatePostStyle: 'block', plateThickness: 12, panelGrooveDepth: 9.5, boltCounterbore: false, minWeb: 1.01 },

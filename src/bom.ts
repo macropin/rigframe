@@ -12,6 +12,7 @@
  */
 import { getBounds, rotate, translate, type ValidSolid } from 'brepjs';
 
+import { printsTurned } from './config.js';
 import { congruent, measurePart, type PartMeasure } from './congruent.js';
 import { pinExtent } from './dovetail.js';
 import type { BayPanel, PlateRole, Rigframe } from './frame.js';
@@ -200,7 +201,7 @@ const letter = (i: number) => String.fromCharCode(97 + i);
 
 /**
  * Every distinct printable part of the frame, with its count, each built as it
- * prints: plates as modelled, z = 0 down; posts standing on an end; panels flat on
+ * prints: plates as modelled, z = 0 down, or turned over (`printsTurned`); posts standing on an end; panels flat on
  * a broad face. Congruent parts — a blind-mode top plate and the bottom plate it
  * is a turned-over copy of, the four corner posts — are listed once. Panelled on two
  * adjacent edges alone, those plates are mirror images, so they are two parts. A
@@ -219,7 +220,10 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
   const plateItems = roles.flatMap((role) =>
     frame.regions.map((_, index) => ({ role, index, count: role === 'middle' ? p.levels - 1 : 1 })),
   );
-  const plates = group(plateItems, (item) => frame.plate(item.role, item.index)).map((g) => ({
+  const plates = group(plateItems, ({ role, index }) => {
+    const plate = frame.plate(role, index);
+    return printsTurned(p, role) ? onBed(rotate(plate, 180, { at: [0, 0, 0], axis: [1, 0, 0] })) : plate;
+  }).map((g) => ({
     ...g,
     first: g.members[0],
     roles: new Set(g.members.map((item) => item.role)),

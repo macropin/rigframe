@@ -40,8 +40,8 @@ make -C examples export
 
 ## `minimal/` — parameters in, assembly out
 
-A bigger box than the defaults, an extra post mid-span on the front and back edges, and every post
-end keyed into its plate (`postRebate: 'both'`): each end seats in a shallow pocket cut to its own
+A bigger box than the defaults, with an extra post mid-span on the front and back edges. Every post
+end is keyed into its plate, as it is by default (`postRebate`): each end seats in a shallow pocket cut to its own
 outline, and the post grows a spigot to fill it, so the box is still exactly `boxHeight` tall.
 
 ![Exploded view of a larger keyed box: two plates lift off four rounded corner posts and two mid-span thin posts, a shallow rebate pocket cut to each post's outline in the bottom plate](minimal/media/minimal.png)
@@ -49,7 +49,7 @@ outline, and the post grows a spigot to fill it, so the box is still exactly `bo
 ```ts
 import { rigframe } from 'rigframe';
 
-const frame = rigframe({ boxWidth: 320, boxDepth: 240, boxHeight: 200, postsAlongWidth: 1, postRebate: 'both' });
+const frame = rigframe({ boxWidth: 320, boxDepth: 240, boxHeight: 200, postsAlongWidth: 1 });
 
 export default () => frame.assemblyShape(frame.params.explodeGap);
 ```

@@ -5,7 +5,7 @@
 //
 // The defaults are the library's (src/config.ts); nothing here restates one.
 
-import type { Flags, RigframeParams, SettledParams } from '../../src/config.js';
+import { recessesOnBed, type Flags, type RigframeParams, type SettledParams } from '../../src/config.js';
 import { isoSizes } from '../../src/iso.js';
 
 export type ParamName = keyof RigframeParams;
@@ -92,7 +92,9 @@ export interface Group {
 const byBays = (c: Context) => c.values.bayHeights.length > 0;
 const chamfered = (c: Context) => c.values.plateEdgeChamfer > 0;
 const intermediates = (c: Context) => c.values.postsAlongWidth > 0 || c.values.postsAlongDepth > 0;
-const rebated = (c: Context) => c.flags.hasRebate;
+const rebated = (c: Context) => c.values.postRebate !== 'none';
+const pocketed = (c: Context) => c.flags.hasRebate;
+const ridged = (c: Context) => c.flags.hasRidge;
 const dovetailed = (c: Context) => c.flags.dovetailSeams;
 const blind = (c: Context) => !c.flags.boredThrough;
 const counterbored = (c: Context) => c.values.boltCounterbore;
@@ -100,9 +102,11 @@ const washered = (c: Context) => c.values.boltWasher;
 const through = (c: Context) => c.flags.throughMode;
 const nutPocketed = (c: Context) => c.flags.throughMode && c.values.nutPocket;
 const joiner = (c: Context) => c.flags.joinerMode;
-/** A recess prints facing the bed, to bridge: the nut pocket of an inverted column, else the counterbore. */
-const bridgeable = (c: Context) =>
-  c.flags.throughMode && c.values.throughBoltInverted ? c.values.nutPocket : c.values.boltCounterbore;
+/** A recess prints facing the bed, to bridge. */
+const bridgeable = (c: Context) => {
+  const onBed = recessesOnBed(c.values);
+  return onBed.head || onBed.nut;
+};
 const seated = (c: Context) => c.values.panelSeatsInPosts;
 const panelled = (c: Context) => c.values.panelSeatsInPosts && c.flags.hasGroove;
 
@@ -285,9 +289,19 @@ export const groups: readonly Group[] = [
         name: 'postRebate',
         label: 'Rebated ends',
         options: choices(['none', 'None'], ['bottom', 'Bottom'], ['top', 'Top'], ['both', 'Both']),
-        help: 'Seat post ends in a pocket cut to their outline in the plate face. A rebated end grows a spigot of the same depth, so the height is unchanged.',
+        help: 'Which post ends the plates hold, so the bolt is not left to locate them alone.',
       },
-      { kind: 'number', name: 'postRebateDepth', label: 'Depth', unit: 'mm', min: 0.1, max: 10, step: 0.1, help: 'Rebate depth into the plate face.', applies: rebated },
+      {
+        kind: 'choice',
+        name: 'postRebateStyle',
+        label: 'Style',
+        options: choices(['pocket', 'Pocket'], ['ridge', 'Ridge']),
+        help: 'Pocket: each end seats in a pocket cut to its outline in the plate face, and grows a spigot of the same depth, so the height is unchanged. Ridge: a thin ridge stands on the plate along each side of the post, not its inner face, and stops it turning: a wedge, upright toward the post and sloped at 45° away from it.',
+        applies: rebated,
+      },
+      { kind: 'number', name: 'postRebateDepth', label: 'Depth', unit: 'mm', min: 0.1, max: 10, step: 0.1, help: 'Pocket depth into the plate face.', applies: pocketed },
+      { kind: 'number', name: 'postRebateRidgeHeight', label: 'Ridge height', unit: 'mm', min: 0.5, max: 20, step: 0.5, help: 'Height above the plate face.', applies: ridged },
+      { kind: 'number', name: 'postRebateRidgeWidth', label: 'Ridge width', unit: 'mm', min: 0.4, max: 10, step: 0.1, help: 'Thickness at the crest, out from the post. The foot is wider by the height, as the ridge slopes at 45°.', applies: ridged },
       {
         kind: 'auto',
         name: 'postRebateClearance',
@@ -296,7 +310,7 @@ export const groups: readonly Group[] = [
         min: 0,
         max: 1,
         step: 0.05,
-        help: 'Fit clearance round the post outline, per side.',
+        help: 'Fit clearance between the post and its pocket or ridges, per side.',
         applies: rebated,
       },
       {

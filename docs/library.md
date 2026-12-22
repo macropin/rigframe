@@ -60,12 +60,13 @@ built. Nothing is built until a part is asked for, and each part is built once p
 | --- | --- |
 | `params` | Every parameter, the optional ones settled to the values the geometry reads (an ISO lookup, a clearance from `baseTolerance`, a thin post's depth from the corner) |
 | `dims` | Values derived from them: `bayHeights`, `postHeight`, `boltHoleD`, `nutPocketAf`, `joinerHexAf`, `postBoreD`, `columnPlateHoleD`, … |
-| `flags` | The switches the geometry reads: `throughMode`, `thinIntermediates`, `hasRebate`, `joinedSplitPosts`, … |
+| `flags` | The switches the geometry reads: `throughMode`, `thinIntermediates`, `hasRebate`, `hasRidge`, `joinedSplitPosts`, … |
 | `layout` | The post layout, as every function in [`layout.ts`](../src/layout.ts) takes it |
 | `fastenerCenters` | Every fastening column, `[x, y]` |
 | `placements` | Every post part and where it stands, a joined pair as one |
 | `regions` | The sub-plate grid, `[x0, y0, x1, y1]` each |
 | `wallRects`, `wallBodyRects`, `wallLipRects` | The wall panels' footprints, their flush bodies, and the lip recesses at their ends |
+| `ridges` | With `postRebateStyle: 'ridge'`, each ridge beside a post: its foot in plan, and the way its slope falls |
 | `plateZ(i)`, `tierZ(k)` | Where plate `i` and post tier `k` stand |
 
 ## Parts
@@ -169,7 +170,7 @@ where it parses (`--set 'splitWidths=[1]'`).
 ## Custom parts
 
 Every plate is built from a `PlateSpec` — the slab and where its edge is left square, the columns,
-the recess at each, the grooves, the rebates and the sub-plate clip — so a custom plate starts from
+the recess at each, the grooves, the rebates or ridges and the sub-plate clip — so a custom plate starts from
 the stock one's:
 
 ```ts
@@ -179,12 +180,12 @@ const spec = frame.plateSpec('top');
 const deck = cutTools(plate(spec), myCutouts);
 ```
 
-Change any field before building: `{ ...spec, bridgeLayers: 2 }` bridges the recesses of a
-pass-through frame's top plate printed face down (deepen its `recess` by the steps to keep its seat);
+Change any field before building: `{ ...spec, bridgeLayers: 2 }` bridges a plate's recesses (deepen
+its `recess` by the steps to keep its seat);
 `{ ...spec, recess: undefined }` leaves the holes plain.
 
 **A plate of another size.** Give `plateSpec` a footprint, and the plate is that size, the frame's
-columns, grooves, rebates and split seams moved onto it where the frame stands — centred by
+columns, grooves, rebates, ridges and split seams moved onto it where the frame stands — centred by
 default:
 
 ```ts
@@ -224,7 +225,7 @@ Three whole-frame checks, each a volume that should be zero (or exact):
 | --- | --- |
 | `rodClearance()` | Frame material a rod of the nominal bolt diameter meets on any column, full height — 0 when one rod per column passes clean through (through and joiner modes) |
 | `postSeating()` | Material any post shares with any plate — 0 when no post fouls a plate |
-| `rebateEngagement()` | Post inside the plates — each rebated end's section times `postRebateDepth` |
+| `rebateEngagement()` | Post inside the plates — each pocketed end's section times `postRebateDepth`; 0 between ridges |
 
 ## Recipes
 

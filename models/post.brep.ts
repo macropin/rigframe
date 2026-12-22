@@ -1,14 +1,14 @@
 /**
  * The stock corner post, as it prints, standing on an end: the outer corner
  * rounded to follow the plate, the inner corner chamfered, and an M5 pilot hole
- * bored into each end.
+ * bored into each end. Each end includes the spigot that seats in its plate's rebate.
  */
 import { cornerPostProfile, rigframe } from '../src/index.js';
 import { single } from './scene.js';
 
 const frame = rigframe();
 const p = frame.params;
-const h = frame.dims.postHeight;
+const h = frame.postPartHeight(true);
 
 const section = cornerPostProfile(p.postSize, p.cornerInnerChamfer, frame.dims.cornerRound).area();
 const bores = 2 * ((Math.PI * p.postHoleDiameter ** 2) / 4) * p.boltEngagement;

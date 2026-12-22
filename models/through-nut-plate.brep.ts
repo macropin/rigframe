@@ -1,4 +1,4 @@
-/** The captured-nut top plate of a pass-through frame: a hex nut pocket at each column. */
+/** The captured-nut top plate of a pass-through frame: a hex nut pocket at each column, its roof bridged as it prints turned over. */
 import { rigframe } from '../src/index.js';
 import { single } from './scene.js';
 

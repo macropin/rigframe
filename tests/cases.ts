@@ -51,15 +51,22 @@ const DOVE_GRID: Partial<RigframeParams> = {
 };
 const GRID: Partial<RigframeParams> = { postsAlongWidth: 2, postsAlongDepth: 1 };
 const THIN: Partial<RigframeParams> = { ...GRID, intermediatePostStyle: 'thin' };
+/** Every post end held between ridges. */
+const RIDGE: Partial<RigframeParams> = { postRebate: 'both', postRebateStyle: 'ridge' };
 
 /**
- * A case. One that names no `intermediatePostStyle` builds block intermediates, and one that
- * names no `bridgeLayers` plain recesses, as every case did before thin posts and bridging
- * became the default, so its golden still pins the geometry it was written for; the thin and
- * the bridged cases name theirs.
+ * A case. One that names no `intermediatePostStyle` builds block intermediates, one that
+ * names no `bridgeLayers` plain recesses, and one that names no `postRebate` flat-ended posts,
+ * as every case did before thin posts, bridging and rebates became the default, so its golden
+ * still pins the geometry it was written for; the thin, bridged and rebated cases name theirs.
  */
 const c = (name: string, part: CasePart, given: Partial<RigframeParams> = {}, index?: number): RenderCase => {
-  const params: Partial<RigframeParams> = { intermediatePostStyle: 'block', bridgeLayers: 0, ...given };
+  const params: Partial<RigframeParams> = {
+    intermediatePostStyle: 'block',
+    bridgeLayers: 0,
+    postRebate: 'none',
+    ...given,
+  };
   return index === undefined ? { name, part, params } : { name, part, params, index };
 };
 const thin: Partial<RigframeParams> = { intermediatePostStyle: 'thin' };
@@ -128,6 +135,13 @@ export const renderCases: readonly RenderCase[] = [
   c('rebate_paneled_assembled', 'assembled', { showPanels: true, postsAlongWidth: 1, postRebate: 'both', ...FLUSH }),
   c('rebate_corners_plate', 'plate', { ...GRID, postRebate: 'bottom', postRebatePosts: 'corners' }),
   c('rebate_corners_assembled', 'assembled', { ...GRID, postRebate: 'both', postRebatePosts: 'corners' }),
+  // Ridges beside the posts, in place of pockets.
+  c('ridge_plate', 'plate', RIDGE),
+  c('ridge_top_plate', 'nut_plate', { ...RIDGE, postFastening: 'through', bridgeLayers: 2 }),
+  c('ridge_middle_plate', 'middle_plate', { ...RIDGE, postRebate: 'bottom', levels: 2, postFastening: 'through' }),
+  c('ridge_thin_assembled', 'assembled', { ...RIDGE, ...THIN }),
+  c('ridge_paneled_assembled', 'assembled', { ...RIDGE, ...THIN, showPanels: true, ...FLUSH }),
+  c('ridge_dovetail_grid_plate', 'plate', { ...RIDGE, ...DOVE_GRID, ...thin }, 0),
   // Intermediate posts and styles.
   c('intermediate_plate', 'plate', GRID),
   c('intermediate_assembled', 'assembled', GRID),
