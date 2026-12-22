@@ -149,7 +149,9 @@ pass-through rod spans.
 `printableParts()` builds every distinct part as it prints — plates and sub-plates as modelled,
 posts standing on an end, panels laid flat — with the grooves the panels cut into the posts it
 stands next to. Congruent parts are listed once with their count; parts that differ (a front corner
-post grooved for a panel, a back one not) are listed apart.
+post grooved for a panel, a back one not) are listed apart. So are mirror images, as neither can be
+turned into the other: the top and bottom plates are a pair of them when only two adjacent edges are
+panelled. `congruent()` compares two parts measured by `measurePart()`.
 
 The `rigframe` command does both for any parameters, and writes each part as STEP and STL:
 
@@ -177,8 +179,9 @@ const spec = frame.plateSpec('top');
 const deck = cutTools(plate(spec), myCutouts);
 ```
 
-Change any field before building: `{ ...spec, bridgeLayers: 2 }` bridges the recesses of a plate
-printed face down; `{ ...spec, recess: undefined }` leaves the holes plain.
+Change any field before building: `{ ...spec, bridgeLayers: 2 }` bridges the recesses of a
+pass-through frame's top plate printed face down (deepen its `recess` by the steps to keep its seat);
+`{ ...spec, recess: undefined }` leaves the holes plain.
 
 **A plate of another size.** Give `plateSpec` a footprint, and the plate is that size, the frame's
 columns, grooves, rebates and split seams moved onto it where the frame stands — centred by

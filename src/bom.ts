@@ -7,10 +7,12 @@
  *
  * `bom()` is arithmetic only. `printableParts()` builds every distinct part as it
  * prints: each plate and sub-plate, each post with whatever grooves the panels cut
- * into it, each panel laid flat. Congruent parts are listed once with their count.
+ * into it, each panel laid flat. Congruent parts are listed once with their count, and
+ * mirror images apart.
  */
-import { getBounds, measureArea, measureVolume, rotate, translate, unwrap, type ValidSolid } from 'brepjs';
+import { getBounds, rotate, translate, type ValidSolid } from 'brepjs';
 
+import { congruent, measurePart, type PartMeasure } from './congruent.js';
 import { pinExtent } from './dovetail.js';
 import type { BayPanel, PlateRole, Rigframe } from './frame.js';
 import type { Placement } from './layout.js';
@@ -23,7 +25,7 @@ const SCREW_LENGTHS = [
 ];
 
 export interface BomRow {
-  /** What it is: `plate`, `post`, `panel`, `bolt`, `rod`, `nut`, `joiner` or `pin`. */
+  /** What it is: `plate`, `post`, `panel`, `bolt`, `rod`, `nut`, `washer`, `joiner` or `pin`. */
   readonly part: string;
   readonly qty: number;
   readonly note: string;
@@ -42,7 +44,7 @@ function screwAtMost(max: number): number | undefined {
  * the geometry is cut from.
  */
 export function bom(frame: Rigframe): BomRow[] {
-  const { params: p, flags: f } = frame;
+  const { params: p, flags: f, dims: d } = frame;
   const levels = p.levels;
   const regions = frame.regions.length;
   const nColumns = frame.fastenerCenters.length;
@@ -66,33 +68,37 @@ export function bom(frame: Rigframe): BomRow[] {
 
   // --- hardware ----------------------------------------------------------
   const M = `M${p.boltDiameter}`;
-  const bridgeDepth = p.bridgeLayers * p.bridgeLayerHeight;
-  // Where a head seats, from a plate's outer face: the counterbore floor, risen by
-  // the bridging steps where the recess is bridged (the bottom plate's, here).
-  const headSeat = (bridged: boolean) => (p.boltCounterbore ? p.counterboreDepth - (bridged ? bridgeDepth : 0) : 0);
+  // The underside of a head, in from its plate's outer face: its seat, less the washer on it.
+  const underHead = (p.boltCounterbore ? d.headSeatDepth : 0) - (p.boltWasher ? p.washerThickness : 0);
+  const washers = (qty: number) => {
+    if (!p.boltWasher) return;
+    rows.push({
+      part: 'washer',
+      qty,
+      note: `${M} plain washer, ${p.washerDiameter} mm across, ${p.washerThickness} mm thick, 1 under each bolt head`,
+    });
+  };
 
   if (f.throughMode) {
     // One rod per column, head to nut through the whole stack.
-    const headInTop = p.throughBoltInverted;
-    const seat = headSeat(!headInTop);
-    const span = p.boxHeight - seat;
+    const span = p.boxHeight - underHead;
     rows.push({
       part: 'rod',
       qty: nColumns,
-      note: `${M} long bolt or threaded rod, 1 per column, at least ${round1(span)} mm under the head (head seat to the nut's outer face)`,
+      note: `${M} long bolt or threaded rod, 1 per column, at least ${round1(span)} mm under the head (to the nut's outer face)`,
     });
     rows.push({ part: 'nut', qty: nColumns, note: `${M} hex nut, 1 per column` });
+    washers(nColumns);
   } else {
     // Two bolts per column, one through each plate into the post (blind) or the joiner.
-    // Group them by how much plate they pass, which a rebate and bridging change.
+    // Group them by how much plate they pass, and any washer, which a rebate changes.
     const lengths = new Map<number, number>();
     for (const pl of frame.placements) {
       const cornerProfile = pl.kind !== 'edge';
       const columns = pl.spanX * pl.spanY;
       for (const end of ['bottom', 'top'] as const) {
-        const plateLeft = p.plateThickness - headSeat(end === 'bottom');
         const spigot = end === 'bottom' ? frame.postBaseExtension(cornerProfile) : frame.postTipExtension(cornerProfile);
-        const reach = plateLeft - spigot + (f.joinerMode ? 0 : p.boltEngagement);
+        const reach = p.plateThickness - underHead - spigot + (f.joinerMode ? 0 : p.boltEngagement);
         const key = round1(reach);
         lengths.set(key, (lengths.get(key) ?? 0) + columns * levels);
       }
@@ -102,7 +108,7 @@ export function bom(frame: Rigframe): BomRow[] {
         rows.push({
           part: 'bolt',
           qty,
-          note: `${M} socket cap screw, 2 per column: ${reach} mm of plate under the head, plus the thread into the joiner`,
+          note: `${M} socket cap screw, 2 per column: ${reach} mm ${p.boltWasher ? 'of plate and washer' : 'of plate'} under the head, plus the thread into the joiner`,
         });
       }
     } else {
@@ -128,6 +134,7 @@ export function bom(frame: Rigframe): BomRow[] {
         });
       }
     }
+    washers(2 * nColumns * levels);
     if (f.joinerMode) {
       rows.push({
         part: 'joiner',
@@ -169,27 +176,15 @@ export interface PrintablePart {
   readonly shape: ValidSolid;
 }
 
-/** Volume, area and extents: equal for congruent parts. */
-function signature(shape: ValidSolid): string {
-  const b = getBounds(shape);
-  const extents = [b.xMax - b.xMin, b.yMax - b.yMin, b.zMax - b.zMin].map((v) => v.toFixed(3)).sort();
-  return [unwrap(measureVolume(shape)).toFixed(2), unwrap(measureArea(shape)).toFixed(2), ...extents].join('|');
-}
-
-/** Groups shapes by congruence, keeping the first of each and counting the rest. */
+/** Groups items whose shapes are one part to print, keeping the first shape of each. */
 function group<T>(items: readonly T[], shapeOf: (item: T) => ValidSolid) {
-  const groups: { first: T; shape: ValidSolid; count: number }[] = [];
-  const index = new Map<string, number>();
+  const groups: { readonly shape: ValidSolid; readonly measure: PartMeasure; readonly members: [T, ...T[]] }[] = [];
   for (const item of items) {
     const shape = shapeOf(item);
-    const key = signature(shape);
-    const at = index.get(key);
-    if (at === undefined) {
-      index.set(key, groups.length);
-      groups.push({ first: item, shape, count: 1 });
-    } else {
-      groups[at]!.count++;
-    }
+    const measure = measurePart(shape);
+    const known = groups.find((g) => congruent(measure, g.measure));
+    if (known) known.members.push(item);
+    else groups.push({ shape, measure, members: [item] });
   }
   return groups;
 }
@@ -207,7 +202,10 @@ const letter = (i: number) => String.fromCharCode(97 + i);
  * Every distinct printable part of the frame, with its count, each built as it
  * prints: plates as modelled, z = 0 down; posts standing on an end; panels flat on
  * a broad face. Congruent parts — a blind-mode top plate and the bottom plate it
- * is a turned-over copy of, the four corner posts — are listed once.
+ * is a turned-over copy of, the four corner posts — are listed once. Panelled on two
+ * adjacent edges alone, those plates are mirror images, so they are two parts. A
+ * dovetail split's are two as well, though they could be one: see `segmentPath()` in
+ * `dovetail.ts`.
  */
 export function printableParts(frame: Rigframe): PrintablePart[] {
   const { params: p } = frame;
@@ -221,10 +219,11 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
   const plateItems = roles.flatMap((role) =>
     frame.regions.map((_, index) => ({ role, index, count: role === 'middle' ? p.levels - 1 : 1 })),
   );
-  const plates = group(plateItems, (item) => frame.plate(item.role, item.index)).map((g) => {
-    const members = plateItems.filter((item) => signature(frame.plate(item.role, item.index)) === signature(g.shape));
-    return { ...g, members, roles: new Set(members.map((item) => item.role)) };
-  });
+  const plates = group(plateItems, (item) => frame.plate(item.role, item.index)).map((g) => ({
+    ...g,
+    first: g.members[0],
+    roles: new Set(g.members.map((item) => item.role)),
+  }));
   // Every role served by every plate part: the roles need not be named apart.
   const rolesAlike = plates.every((g) => g.roles.size === roles.length);
   const baseOf = (g: (typeof plates)[number]) => (rolesAlike || g.roles.size > 1 ? 'plate' : `${g.first.role}-plate`);
@@ -249,7 +248,6 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
     const angle = cornerAngle(pl.x, pl.y, p.boxWidth, p.boxDepth);
     return onBed(angle === 0 ? local : rotate(local, -angle, { at: [s / 2, s / 2, 0], axis: [0, 0, 1] }));
   };
-  const posts = group(tiers, canonical);
   const kindName = (pl: Placement) =>
     pl.kind === 'edge'
       ? pl.spanX > 1 || pl.spanY > 1
@@ -260,17 +258,18 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
       : pl.kind === 'cluster'
         ? 'cluster-post'
         : 'corner-post';
+  const posts = group(tiers, canonical).map((g) => ({ ...g, name: kindName(g.members[0].pl) }));
   const byName = new Map<string, number>();
-  for (const g of posts) byName.set(kindName(g.first.pl), (byName.get(kindName(g.first.pl)) ?? 0) + 1);
+  for (const g of posts) byName.set(g.name, (byName.get(g.name) ?? 0) + 1);
   const seen = new Map<string, number>();
   for (const g of posts) {
-    const base = kindName(g.first.pl);
+    const base = g.name;
     const i = seen.get(base) ?? 0;
     seen.set(base, i + 1);
     parts.push({
       name: (byName.get(base) ?? 0) > 1 ? `${base}-${letter(i)}` : base,
       kind: 'post',
-      count: g.count,
+      count: g.members.length,
       shape: g.shape,
     });
   }
@@ -284,7 +283,7 @@ export function printableParts(frame: Rigframe): PrintablePart[] {
     parts.push({
       name: panels.length > 1 ? `panel-${letter(i)}` : 'panel',
       kind: 'panel',
-      count: g.count,
+      count: g.members.length,
       shape: g.shape,
     });
   });

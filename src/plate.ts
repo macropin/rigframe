@@ -134,7 +134,7 @@ export function plate(spec: PlateSpec): ValidSolid {
  * The prism a jointed sub-plate is cut to: its outline through the slab, the edges of
  * both its faces chamfered where they lie over the plate — its seams. Its other sides
  * lie past the plate edge. Both faces, so the bed face has its chamfer whichever way
- * up the plate prints, and the top and bottom plates stay one part.
+ * up the plate prints, and a joined pair serves either way up.
  */
 function jointBlank(spec: PlateSpec, j: PlateJoint): ValidSolid {
   const t = spec.thickness;

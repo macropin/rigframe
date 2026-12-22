@@ -96,10 +96,11 @@ const rebated = (c: Context) => c.flags.hasRebate;
 const dovetailed = (c: Context) => c.flags.dovetailSeams;
 const blind = (c: Context) => !c.flags.boredThrough;
 const counterbored = (c: Context) => c.values.boltCounterbore;
+const washered = (c: Context) => c.values.boltWasher;
 const through = (c: Context) => c.flags.throughMode;
 const nutPocketed = (c: Context) => c.flags.throughMode && c.values.nutPocket;
 const joiner = (c: Context) => c.flags.joinerMode;
-/** A plate's underside has a recess to bridge: the nut pocket of an inverted column, else the counterbore. */
+/** A recess prints facing the bed, to bridge: the nut pocket of an inverted column, else the counterbore. */
 const bridgeable = (c: Context) =>
   c.flags.throughMode && c.values.throughBoltInverted ? c.values.nutPocket : c.values.boltCounterbore;
 const seated = (c: Context) => c.values.panelSeatsInPosts;
@@ -359,7 +360,7 @@ export const groups: readonly Group[] = [
         min: 2,
         max: 50,
         step: 0.1,
-        help: 'Auto: the ISO 4762 socket cap head, plus the counterbore clearance.',
+        help: 'Auto: the ISO 4762 socket cap head, or the washer under it, plus the counterbore clearance.',
         applies: counterbored,
       },
       {
@@ -370,7 +371,7 @@ export const groups: readonly Group[] = [
         min: 0,
         max: 5,
         step: 0.1,
-        help: 'Clearance round the head, across the diameter, while the counterbore diameter is on auto.',
+        help: 'Clearance round the head or its washer, across the diameter, while the counterbore diameter is on auto.',
         applies: (c) => c.values.boltCounterbore && c.values.counterboreDiameter === undefined,
       },
       {
@@ -381,8 +382,36 @@ export const groups: readonly Group[] = [
         min: 0.5,
         max: 25,
         step: 0.1,
-        help: 'Auto: the ISO 4762 head height, so the head seats flush.',
+        help: 'Depth to the roof. Auto: the ISO 4762 head height, plus the washer and the bridging steps where it has them, so the head seats flush.',
         applies: counterbored,
+      },
+      {
+        kind: 'toggle',
+        name: 'boltWasher',
+        label: 'Washer',
+        help: 'Seat a plain washer under each bolt head, to spread its clamp. The counterbore is widened and deepened to take it, so thicken the plate to match.',
+      },
+      {
+        kind: 'auto',
+        name: 'washerDiameter',
+        label: 'Washer diameter',
+        from: 'iso',
+        min: 2,
+        max: 60,
+        step: 0.1,
+        help: 'Outside diameter. Auto: the ISO 7089 washer.',
+        applies: washered,
+      },
+      {
+        kind: 'auto',
+        name: 'washerThickness',
+        label: 'Washer thickness',
+        from: 'iso',
+        min: 0.1,
+        max: 10,
+        step: 0.1,
+        help: "Auto: the ISO 7089 washer's.",
+        applies: washered,
       },
     ],
   },
@@ -427,7 +456,7 @@ export const groups: readonly Group[] = [
         min: 0.5,
         max: 25,
         step: 0.1,
-        help: 'Auto: the ISO 4032 nut thickness, so the nut seats flush.',
+        help: 'Depth to the roof. Auto: the ISO 4032 nut thickness, plus the bridging steps where it has them, so the nut seats flush.',
         applies: nutPocketed,
       },
       {
@@ -472,7 +501,7 @@ export const groups: readonly Group[] = [
         min: 0,
         max: 8,
         step: 1,
-        help: "Bridging steps in the roof of the recess on each plate's underside, so a slicer bridges up to the hole; 0 for none.",
+        help: 'Bridging steps in the roof of each recess that prints facing the bed, so a slicer bridges up to the hole; 0 for none.',
         applies: bridgeable,
       },
       {
@@ -485,6 +514,16 @@ export const groups: readonly Group[] = [
         step: 0.01,
         help: 'Height of each step: at least the layer height you print at.',
         applies: (c) => bridgeable(c) && c.values.bridgeLayers > 0,
+      },
+      {
+        kind: 'number',
+        name: 'minWeb',
+        label: 'Thinnest web',
+        unit: 'mm',
+        min: 0,
+        max: 10,
+        step: 0.1,
+        help: 'Refuse a frame with less material than this between two cuts, or a cut and a face; 0 for any.',
       },
     ],
   },

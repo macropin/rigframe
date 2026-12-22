@@ -15,8 +15,11 @@ import {
   chamferedSlab,
   chamferedSlabVolume,
   cornerPostProfile,
+  defaults,
   fuseSolids,
   hexagonOutline,
+  isoNut,
+  isoScrew,
   Outline,
   plate,
   platePocket,
@@ -26,6 +29,7 @@ import {
   roundHole,
   supportStep,
   type BoreSpec,
+  type Rigframe,
   type RigframeParams,
 } from '../src/index.js';
 import { outside, shared, size, vol } from './metrics.js';
@@ -387,17 +391,31 @@ describe('pass-through and joiner fasteners', () => {
     });
   }
 
-  test('the ISO lookups: M5 and M6 give the README table', () => {
-    for (const [bolt, pilot, cboreD, cboreDepth, nutAf, nutDepth] of [
-      [5, 4.2, 9.5, 5, 8, 4.7],
-      [6, 5, 11, 6, 10, 5.2],
+  test('the ISO lookups: M5 and M6 give the docs/features.md table', () => {
+    for (const [bolt, pilot, cboreD, cboreDepth, washerD, washerT, nutAf, nutDepth] of [
+      [5, 4.2, 9.5, 5, 10, 1, 8, 4.7],
+      [6, 5, 11, 6, 12, 1.6, 10, 5.2],
     ] as const) {
-      const p = rigframe({ boltDiameter: bolt }).params;
+      const p = rigframe({ boltDiameter: bolt, bridgeLayers: 0 }).params;
       nearAll(
-        [p.postHoleDiameter, p.counterboreDiameter, p.counterboreDepth, p.nutAcrossFlats, p.nutPocketDepth, p.joinerAcrossFlats],
-        [pilot, cboreD, cboreDepth, nutAf, nutDepth, nutAf],
+        [p.postHoleDiameter, p.counterboreDiameter, p.counterboreDepth, p.washerDiameter, p.washerThickness, p.nutAcrossFlats, p.nutPocketDepth, p.joinerAcrossFlats],
+        [pilot, cboreD, cboreDepth, washerD, washerT, nutAf, nutDepth, nutAf],
       );
     }
+  });
+
+  test('a looked-up recess is deepened by its washer and its bridging steps; a given one is as given', () => {
+    const steps = defaults.bridgeLayers * defaults.bridgeLayerHeight;
+    const depths = (params: Partial<RigframeParams>) => {
+      const p = rigframe({ plateThickness: 10, ...params }).params;
+      return [p.counterboreDepth, p.nutPocketDepth];
+    };
+    nearAll(depths({}), [5 + steps, 4.7]);
+    nearAll(depths({ boltWasher: true }), [5 + 1 + steps, 4.7]);
+    nearAll(depths({ boltWasher: true, washerThickness: 2 }), [5 + 2 + steps, 4.7]);
+    nearAll(depths({ postFastening: 'through', throughBoltInverted: true }), [5, 4.7 + steps]);
+    nearAll(depths({ boltWasher: true, counterboreDepth: 4 }), [4, 4.7]);
+    near(rigframe({ boltWasher: true, plateThickness: 10 }).params.counterboreDiameter, 11);
   });
 });
 
@@ -468,11 +486,134 @@ describe('bridging', () => {
     empty(outside(turned, up), 'turned recess beyond the up-facing one');
   });
 
-  test('a frame bridges only the plates whose recess faces down', () => {
-    const bridged = rigframe({ postFastening: 'through', bridgeLayers: 2 });
-    const plain = rigframe({ postFastening: 'through' });
-    near(vol(bridged.plate('top')), vol(plain.plate('top')), 1e-9);
-    assert.ok(vol(bridged.plate('bottom')) > vol(plain.plate('bottom')) + 1, 'the bottom counterbores are bridged');
+  // The first step's slot, just past the seat: open along X out to the recess's wall, and
+  // closed along Y but for the hole.
+  const isBridged = (frame: Rigframe, role: 'bottom' | 'top', seat: number) => {
+    const [x, y] = frame.fastenerCenters[0]!;
+    const z = role === 'bottom' ? seat + 0.1 : t - seat - 0.2;
+    const at = (dx: number, dy: number) =>
+      shared(frame.plate(role), boxBetween(x + dx - 0.1, y + dy - 0.1, z, x + dx + 0.1, y + dy + 0.1, z + 0.1)) < EMPTY;
+    assert.ok(!at(0, 3.5), `the ${role} plate is solid past the seat`);
+    return at(3.5, 0);
+  };
+
+  test('a pass-through frame bridges only the plate whose recess faces the bed', () => {
+    const upright = rigframe({ postFastening: 'through' });
+    assert.ok(isBridged(upright, 'bottom', upright.dims.headSeatDepth), 'the head below is bridged');
+    assert.ok(!isBridged(upright, 'top', upright.dims.nutSeatDepth), 'the nut above is not');
+    const inverted = rigframe({ postFastening: 'through', throughBoltInverted: true });
+    assert.ok(isBridged(inverted, 'bottom', inverted.dims.nutSeatDepth), 'the nut below is bridged');
+    assert.ok(!isBridged(inverted, 'top', inverted.dims.headSeatDepth), 'the head above is not');
+  });
+
+  for (const postFastening of ['blind', 'joiner'] as const) {
+    test(`a ${postFastening} frame bridges both plates: the top one is the bottom one turned over`, () => {
+      const frame = rigframe({ postFastening });
+      assert.ok(isBridged(frame, 'bottom', frame.dims.headSeatDepth));
+      const turned = translate(mirrorZ(frame.plate('bottom')), [0, 0, t]);
+      empty(outside(frame.plate('top'), turned), 'the top plate beyond the bottom one turned over');
+      empty(outside(turned, frame.plate('top')), 'the bottom plate turned over beyond the top one');
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Head and nut seats
+// ---------------------------------------------------------------------------
+
+describe('head and nut seats', () => {
+  const tip = 0.02;
+  /** The bolt head at a plate's first column and any washer under it, or the nut, the outer face flush with the plate's, sunk by `sink`. */
+  const seated = (frame: Rigframe, role: 'bottom' | 'top', what: 'head' | 'nut', sink: number) => {
+    const { params: p } = frame;
+    const [x, y] = frame.fastenerCenters[0]!;
+    const { headDiameter, headHeight } = isoScrew(p.boltDiameter);
+    const solids =
+      what === 'nut'
+        ? [translate(prism(hexagonOutline(p.nutAcrossFlats).drawing(), 0, isoNut(p.boltDiameter).thickness), [x, y, 0])]
+        : [
+            rod(x, y, headDiameter, 0, headHeight),
+            ...(p.boltWasher ? [rod(x, y, p.washerDiameter, headHeight, p.washerThickness)] : []),
+          ];
+    return fuseSolids(
+      solids.map((s) =>
+        role === 'bottom' ? translate(s, [0, 0, sink]) : translate(mirrorZ(s), [0, 0, p.plateThickness - sink]),
+      ),
+    );
+  };
+  const cases: [string, Partial<RigframeParams>, 'head' | 'nut', 'head' | 'nut'][] = [
+    ['blind', {}, 'head', 'head'],
+    ['blind, unbridged', { bridgeLayers: 0 }, 'head', 'head'],
+    ['blind, four steps', { bridgeLayers: 4, plateThickness: 10 }, 'head', 'head'],
+    ['through', { postFastening: 'through' }, 'head', 'nut'],
+    ['through, inverted', { postFastening: 'through', throughBoltInverted: true }, 'nut', 'head'],
+    ['joiner, M6', { postFastening: 'joiner', boltDiameter: 6 }, 'head', 'head'],
+    ['blind, washers', { boltWasher: true }, 'head', 'head'],
+    ['blind, M6 washers', { boltWasher: true, boltDiameter: 6, plateThickness: 10 }, 'head', 'head'],
+    ['through, washers', { boltWasher: true, postFastening: 'through' }, 'head', 'nut'],
+    ['through, inverted, washers', { boltWasher: true, postFastening: 'through', throughBoltInverted: true }, 'nut', 'head'],
+  ];
+  for (const [name, params, bottom, top] of cases) {
+    test(`flush with the plate and resting on its seat: ${name}`, () => {
+      const frame = rigframe(params);
+      for (const [role, what] of [['bottom', bottom], ['top', top]] as const) {
+        const part = frame.plate(role);
+        empty(shared(part, seated(frame, role, what, -tip)), `the ${role} plate ∩ its ${what}, flush`);
+        assert.ok(shared(part, seated(frame, role, what, tip)) > EMPTY, `the ${role} plate's ${what} rests on its seat`);
+      }
+    });
+  }
+
+  /** What the plate lacks of a wall `wall` thick round its first column's nut pocket, over the depths the pocket and a panel groove share. */
+  const openWall = (part: Shape3D, [x, y]: readonly [number, number], role: 'bottom' | 'top', frame: Rigframe, wall: number) => {
+    const { params: p, dims: d } = frame;
+    // From the outer face: past the groove's floor, down to the nut's seat.
+    const [from, to] = [p.plateThickness - p.panelGrooveDepth, d.nutSeatDepth];
+    const hex = (af: number, a: number, b: number) =>
+      translate(prism(hexagonOutline(af).drawing(), role === 'bottom' ? a : p.plateThickness - b, b - a), [x, y, 0]);
+    const ring = cutWith(hex(d.nutPocketAf + 2 * wall, from, to), [hex(d.nutPocketAf + 0.01, from - 1, to + 1)]);
+    return vol(ring) - shared(part, ring);
+  };
+
+  const panelled: Partial<RigframeParams> = {
+    panelSeatsInPosts: true, grooveFront: true, grooveBack: true, grooveLeft: true, grooveRight: true,
+    postsAlongWidth: 1, postsAlongDepth: 1, postFastening: 'through',
+  };
+  for (const [name, params, role] of [
+    ['thin posts', {}, 'top'],
+    ['thin posts, inverted', { throughBoltInverted: true }, 'bottom'],
+    ['block posts', { intermediatePostStyle: 'block' }, 'top'],
+    ['locked panels', { panelLip: true }, 'top'],
+  ] as const) {
+    test(`the nut pockets stand clear of the panel grooves in a pass-through plate: ${name}`, () => {
+      const frame = rigframe({ ...panelled, ...params });
+      const { params: p, dims: d } = frame;
+      assert.ok(d.nutSeatDepth + p.panelGrooveDepth > p.plateThickness, 'each goes past the other in depth');
+      const part = frame.plate(role);
+      for (const at of frame.fastenerCenters) empty(openWall(part, at, role, frame, 1.5), `the wall round the pocket at ${at}`);
+    });
+  }
+
+  test('a groove the checks refuse does break into the nut pocket', () => {
+    const params: Partial<RigframeParams> = {
+      ...panelled, postsAlongWidth: 0, postsAlongDepth: 0, panelCover: 3, panelGrooveWidth: 5, panelGrooveDepth: 7,
+    };
+    assert.throws(() => rigframe(params), /nut pocket and panel groove would overlap/);
+    // The same grooves in a blind frame's plate, given the pocket.
+    const { nutPocketAf } = rigframe({ postFastening: 'through' }).dims;
+    const frame = rigframe({ ...params, postFastening: 'blind' });
+    const recess = { kind: 'nut', acrossFlats: nutPocketAf, depth: frame.params.nutPocketDepth } as const;
+    const part = plate({ ...frame.plateSpec('top'), recess, bridgeLayers: 0 });
+    assert.ok(openWall(part, frame.fastenerCenters[0]!, 'top', frame, 0.02) > EMPTY, 'the pocket opens into the groove');
+  });
+
+  test('a washer bears on more of the plate than the head does', () => {
+    /** The seat's area under what bears on it: what sinking it further in would cut. */
+    const bearing = (params: Partial<RigframeParams>) => {
+      const frame = rigframe(params);
+      return shared(frame.plate('bottom'), seated(frame, 'bottom', 'head', tip)) / tip;
+    };
+    assert.ok(bearing({ boltWasher: true }) > 1.6 * bearing({}));
   });
 });
 
@@ -557,6 +698,92 @@ describe('plate edge chamfer', () => {
       empty(shared(plate, along(r, s, 0)), 'the outer face under the post');
       empty(shared(plate, along(s, 240 - s, 8 - half)), 'the edge between the posts');
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The thinnest web
+// ---------------------------------------------------------------------------
+
+describe('the thinnest web (minWeb)', () => {
+  const PANEL: Partial<RigframeParams> = { grooveFront: true, panelSeatsInPosts: true };
+  const THIN: Partial<RigframeParams> = { ...PANEL, postsAlongWidth: 1 };
+  const slack = 0.02;
+
+  /** minWeb allows a web this thick in the frame, and no thicker. */
+  const thinnest = (params: Partial<RigframeParams>, web: number) => {
+    assert.doesNotThrow(() => rigframe({ ...params, minWeb: web - slack }));
+    assert.throws(() => rigframe({ ...params, minWeb: web + slack }), /minWeb/);
+  };
+  /** The height of material over a point of a part. */
+  const standing = (part: Shape3D, x: number, y: number) =>
+    shared(part, boxBetween(x - slack, y - slack, -1, x + slack, y + slack, 400)) / (2 * slack) ** 2;
+  /** Solid all round a hole of radius `r` out to `web`, and cut into just past it, over z0 .. z0 + 0.1. */
+  const solidRound = (part: Shape3D, [x, y]: readonly [number, number], r: number, web: number, z0: number) => {
+    const ring = (out: number) => cutWith(rod(x, y, 2 * (r + out), z0, 0.1), [rod(x, y, 2 * r + 1e-3, z0 - 1, 3)]);
+    const missing = (out: number) => vol(ring(out)) - shared(part, ring(out));
+    empty(missing(web - slack), 'cut out of the web');
+    assert.ok(missing(web + slack) > EMPTY, 'nothing cut just past the web');
+  };
+
+  test('the plate under a bolt head, over a rebate', () => {
+    const params: Partial<RigframeParams> = { postRebate: 'both' };
+    const frame = rigframe(params);
+    const [x, y] = frame.fastenerCenters[0]!;
+    // Over the last bridging step, a square on the hole: in its corner, just clear of the hole.
+    const at = frame.dims.boltHoleD / 2 - 0.1;
+    near(standing(frame.plate('bottom'), x + at, y + at), 0.9);
+    near(standing(frame.plate('top'), x + at, y + at), 0.9);
+    thinnest(params, 0.9);
+    // Unbridged, midway across the head's seat.
+    const plain = rigframe({ ...params, bridgeLayers: 0 });
+    near(standing(plain.plate('bottom'), x + (plain.dims.boltHoleD + plain.params.counterboreDiameter) / 4, y), 1.5);
+    thinnest({ ...params, bridgeLayers: 0 }, 1.5);
+  });
+
+  test('the plate under a panel groove', () => {
+    const params: Partial<RigframeParams> = { ...PANEL, boltCounterbore: false, panelGrooveDepth: 6.5 };
+    near(standing(rigframe(params).plate('bottom'), 120, 3.5), 1.5);
+    thinnest(params, 1.5);
+  });
+
+  test('a middle plate between its grooves and between a groove and a rebate', () => {
+    const through: Partial<RigframeParams> = { ...PANEL, levels: 2, postFastening: 'through', boltCounterbore: false, nutPocket: false };
+    const grooves: Partial<RigframeParams> = { ...through, plateThickness: 10, panelCover: 3 };
+    near(standing(rigframe(grooves).plate('middle'), 120, 4.5), 2);
+    thinnest(grooves, 2);
+    const rebated: Partial<RigframeParams> = { ...through, panelGrooveDepth: 2, postRebate: 'top', postRebateDepth: 5 };
+    // Where the groove runs into the corner post's footprint.
+    near(standing(rigframe(rebated).plate('middle'), 19, 3.5), 1);
+    thinnest(rebated, 1);
+  });
+
+  test("a thin post's column beside a panel groove in the plate", () => {
+    const frame = rigframe(THIN);
+    const column = frame.fastenerCenters[4]!;
+    const { counterboreDiameter, counterboreDepth, plateThickness, panelGrooveDepth } = frame.params;
+    // At the depth the counterbore and the groove share.
+    const z = (plateThickness - panelGrooveDepth + counterboreDepth) / 2 - 0.05;
+    solidRound(frame.plate('bottom'), column, counterboreDiameter / 2, 1.75, z);
+    thinnest(THIN, 1.75);
+  });
+
+  test("a corner post's bore and its inner chamfer", () => {
+    const params: Partial<RigframeParams> = { cornerInnerChamfer: 13, boltCounterbore: false };
+    const frame = rigframe(params);
+    const web = 7 / Math.SQRT2 - frame.dims.postBoreD / 2;
+    solidRound(frame.post(), [10, 10], frame.dims.postBoreD / 2, web, 5);
+    thinnest(params, web);
+  });
+
+  test("a thin post's joiner cut and a lip recess", () => {
+    const params: Partial<RigframeParams> = { ...THIN, panelLip: true, postFastening: 'joiner' };
+    const frame = rigframe(params);
+    // The hex counts at its corners: solid from the circle round them out to the recess.
+    const r = frame.dims.joinerHexAf / Math.sqrt(3);
+    const web = Math.hypot(6, 0.5) - r;
+    solidRound(frame.placedPost(frame.placements[4]!), frame.fastenerCenters[4]!, r, web, 50);
+    thinnest(params, web);
   });
 });
 

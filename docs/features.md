@@ -92,12 +92,26 @@ resizes the pilot hole, the counterbore, the nut pocket and the joiner cut toget
 | `postHoleDiameter` | tapping drill: nominal less the ISO 261 coarse pitch | 4.2 | 5.0 |
 | `counterboreDiameter` | ISO 4762 socket cap head, plus `counterboreClearance` | 9.5 | 11.0 |
 | `counterboreDepth` | ISO 4762 head height: the head seats flush | 5.0 | 6.0 |
+| `washerDiameter` | ISO 7089 plain washer, with `boltWasher` | 10.0 | 12.0 |
+| `washerThickness` | ISO 7089 plain washer, with `boltWasher` | 1.0 | 1.6 |
 | `nutAcrossFlats` | ISO 4032 hex nut width | 8.0 | 10.0 |
 | `nutPocketDepth` | ISO 4032 nut thickness: the nut seats flush | 4.7 | 5.2 |
 | `joinerAcrossFlats` | ISO 4032 nut width: a coupling nut matches it | 8.0 | 10.0 |
 
+The recess depths are deepened by the [bridging steps](#bridged-unsupported-holes) where a recess has
+them, and the counterbore by its washer, so the head or nut still seats flush.
+
 Give any of them to pin it and leave the rest looked up. Give them all to build a size the tables
 don't carry.
+
+`boltWasher` seats a plain washer under every bolt head, in each fastening. A printed plate creeps
+under a tight head and the bolt loses its clamp; a washer spreads the same clamp over more of the
+plate. The counterbore is widened to take the washer and deepened by it, so the head still seats
+flush, with that much less plate under it: thicken the plate by `washerThickness` to keep what was
+there. A nut in its pocket takes none, as the washer is wider than the pocket that stops the nut
+turning.
+
+![Two M5 columns in section, each through a top plate: on the left the bolt head seats straight on the plate, on the right on a washer in a wider, deeper counterbore](../media/washer-seat.png)
 
 ## Pass-through fasteners
 
@@ -174,7 +188,9 @@ pulled apart. Every corner is rounded tangent to its neighbours (`dovetailCorner
 kink to concentrate stress: the sockets are larger by the clearance and the heads smaller, for a
 gap of twice `dovetailClearance` all along the seam. The tabs are widened from `dovetailNeckWidth`
 to fill the seam, an even count of them, so the two halves of a centred split are still one part
-turned round. Under the posts the seam stays a straight butt joint.
+turned round. The top plate's tabs run in the other order from the bottom's turned over, so its
+halves are listed as their own part; where the plates are otherwise alike, a second bottom pair,
+joined and turned over, serves as the top. Under the posts the seam stays a straight butt joint.
 
 A pin of `dovetailPinD` filament or rod locks the halves vertically. It runs along the seam at
 mid-thickness, through every tab, pushed in from the plate edge, in a teardrop hole that prints
@@ -187,18 +203,23 @@ against the first layers' spread on the bed and as a lead-in on top.
 
 ## Bridged unsupported holes
 
-A recess on a plate's underside — the head counterbore, or with an inverted pass-through column the
-nut pocket — has a roof pierced only by the narrower bolt hole. Printed as modelled, that roof spans
-open air. `bridgeLayers` steps the last print layers of the recess back to shapes a slicer can
-bridge: a slot the width of the hole, then a square on it, then a doubling n-gon. Every step
-circumscribes the hole, so each lands on the ring below it and none intrudes on the bolt.
+A recess that prints facing the bed — the head counterbore, or with an inverted pass-through column
+the nut pocket — has a roof pierced only by the narrower bolt hole, over open air. `bridgeLayers`
+steps the last print layers of the recess back to shapes a slicer can bridge: a slot the width of
+the hole, then a square on it, then a doubling n-gon. Every step circumscribes the hole, so each
+lands on the ring below it and none intrudes on the bolt.
 
-Which face needs it is a question of how the part prints, so the frame's plates bridge the recess
-on their z = 0 face, and a plate printed face down asks for it on the other (see
+Which recess needs it is a question of how the part prints. A plate prints as modelled, so the
+bottom plate's is bridged, and a pass-through frame's top plate, its recess facing up, has none. A
+blind or joiner frame's top plate is the bottom plate turned over, usually one part to print, so it
+is bridged too. A plate you print face down asks for its own (see
 [`examples/custom-deck/`](../examples/custom-deck/)). `bridgeLayerHeight` should be at least the
-layer height you print at. The steps are cut out of the recess, so the head or nut seats
-`bridgeLayers × bridgeLayerHeight` shallower: deepen the recess by that to keep its seat. The
-approach follows [BOSL2 issue #1467](https://github.com/BelfrySCAD/BOSL2/issues/1467).
+layer height you print at.
+
+The head or nut seats on the first step, `bridgeLayers × bridgeLayerHeight` short of the roof. A
+looked-up `counterboreDepth` or `nutPocketDepth` is deepened by that, so it still seats flush; one
+you give is the depth to the roof, so allow for the steps. The approach follows
+[BOSL2 issue #1467](https://github.com/BelfrySCAD/BOSL2/issues/1467).
 
 ![In section, seen from below: an M5 head counterbore and an M5 nut pocket, each cut in half through its column, the slot and then the square stepping their roofs onto the bolt hole as two fine ledges](../media/bridged-recesses.png)
 
@@ -235,3 +256,11 @@ first problem: a groove that would reach the bolt, a nut pocket that would meet 
 plate, a counterbore deeper than the plate, posts that would collide, a split index
 with no post, bridging steps deeper than their recess, and the rest in
 [`src/validate.ts`](../src/validate.ts).
+
+Those checks keep the cuts from meeting. `minWeb` asks for more: the thinnest web allowed, the
+material left between two cuts, or a cut and a face. It covers the plate under a bolt head, a nut
+and a panel groove, and between a column and the plate edge or a groove; a middle plate between the
+cuts in its two faces; a post between its bore, its faces and its grooves; and the lip and shoulder
+that hold a panel. The error names the thinnest web and the parameters that set it. A web is
+measured clear of the plate's edge chamfer, which thins a panel's lip further at its edge, and the
+dovetail seams aren't covered.

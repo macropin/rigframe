@@ -13,10 +13,18 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { getBounds } from 'brepjs';
+import { getBounds, mirror, rotate, translate, type ValidSolid } from 'brepjs';
 
-import { bom, boxBetween, printableParts, rigframe, type RigframeParams } from '../src/index.js';
-import { shared } from './metrics.js';
+import {
+  bom,
+  boxBetween,
+  congruent,
+  measurePart,
+  printableParts,
+  rigframe,
+  type RigframeParams,
+} from '../src/index.js';
+import { shared, size, vol } from './metrics.js';
 
 const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
 const GRID: Partial<RigframeParams> = { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] };
@@ -27,6 +35,10 @@ const WALLS: Partial<RigframeParams> = {
   grooveLeft: true,
   grooveRight: true,
 };
+
+/** Panels on two adjacent edges alone: the top plate is the bottom one's mirror image. */
+const ADJACENT: Partial<RigframeParams> = { panelSeatsInPosts: true, grooveFront: true, grooveLeft: true };
+const FRONT: Partial<RigframeParams> = { panelSeatsInPosts: true, grooveFront: true };
 
 /** Quantity per BOM part, summed over its rows. */
 function counts(params: Partial<RigframeParams>): Record<string, number> {
@@ -42,6 +54,11 @@ describe('bill of materials', () => {
     ['panels all edges', WALLS, { panel: 4 }],
     ['through fasteners', { postFastening: 'through' }, { plate: 2, post: 4, rod: 4, nut: 4 }],
     ['joiner fasteners', { postFastening: 'joiner' }, { plate: 2, post: 4, bolt: 8, joiner: 4 }],
+    // A washer under each head, none under a nut.
+    ['no washers', {}, { washer: 0 }],
+    ['washers', { boltWasher: true }, { bolt: 8, washer: 8 }],
+    ['washers, joiner', { boltWasher: true, postFastening: 'joiner', ...SPLIT }, { bolt: 16, washer: 16 }],
+    ['washers, through levels', { boltWasher: true, postFastening: 'through', levels: 2 }, { rod: 4, nut: 4, washer: 4 }],
     ['two levels', { levels: 2, postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
     ['three levels', { levels: 3, postFastening: 'through' }, { plate: 4, post: 12, rod: 4, nut: 4 }],
     ['unequal bays', { bayHeights: [110, 40], postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
@@ -72,8 +89,27 @@ describe('bill of materials', () => {
 
   test('a blind bolt is the longest standard screw its bore takes', () => {
     const [row] = bom(rigframe()).filter((r) => r.part === 'bolt');
-    // 8 mm plate, 5 mm counterbore and a 16 mm bore: 19 mm under the head.
+    // 8 mm plate, a head sunk 5 mm and a 16 mm bore: 19 mm under the head.
     assert.match(row!.note, /M5 × 16 .*up to 19 mm/);
+  });
+
+  test('a bolt reaches from under its head, whatever its seat', () => {
+    const reach = (params: Partial<RigframeParams>) =>
+      bom(rigframe(params)).filter((r) => r.part === 'bolt').map((r) => /up to ([\d.]+) mm/.exec(r.note)![1]);
+    // Flush, the head is where it was: over its bridging steps, or on a washer.
+    assert.deepEqual(reach({ bridgeLayers: 0 }), ['19']);
+    assert.deepEqual(reach({ boltWasher: true }), ['19']);
+    // A recess of a given depth: the steps raise the head by 0.6, and a washer by its 1 mm.
+    assert.deepEqual(reach({ counterboreDepth: 5 }), ['19.6']);
+    assert.deepEqual(reach({ counterboreDepth: 5, boltWasher: true }), ['20.6']);
+    // On the plate's face: all 8 mm of it, and the washer.
+    assert.deepEqual(reach({ boltCounterbore: false }), ['24']);
+    assert.deepEqual(reach({ boltCounterbore: false, boltWasher: true }), ['25']);
+  });
+
+  test('washers are listed by their size', () => {
+    const [row] = bom(rigframe({ boltWasher: true })).filter((r) => r.part === 'washer');
+    assert.match(row!.note, /^M5 plain washer, 10 mm across, 1 mm thick, 1 under each bolt head$/);
   });
 
   test('a pin runs the plate edge to edge', () => {
@@ -86,6 +122,22 @@ describe('bill of materials', () => {
     assert.match(row!.note, /at least 165 mm/);
   });
 });
+
+const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const;
+
+/** A part turned over, then round, with its bounds back at the origin. */
+function turned(shape: ValidSolid, over: number, turn: number): ValidSolid {
+  const moved = rotate(rotate(shape, over, { axis: X }), turn, { axis: Z });
+  const b = getBounds(moved);
+  return translate(moved, [-b.xMin, -b.yMin, -b.zMin]);
+}
+
+/** Whether two solids are one and the same, the second moved to the origin as the first is. */
+function fills(a: ValidSolid, b: ValidSolid): boolean {
+  const there = turned(b, 0, 0);
+  const sameSize = size(a).every((v, i) => Math.abs(v - size(there)[i]!) < 1e-3);
+  return sameSize && Math.abs(vol(a) - vol(there)) < 0.05 && vol(there) - shared(a, there) < 0.05;
+}
 
 describe('printable parts', () => {
   const cases: [string, Partial<RigframeParams>, Record<string, number>][] = [
@@ -110,8 +162,41 @@ describe('printable parts', () => {
     ['split', SPLIT, { plate: 4, 'corner-post': 4, 'joined-post': 2 }],
     // A block post is just a post.
     ['split pairs', { ...SPLIT, intermediatePostStyle: 'block', splitPostsJoined: false }, { plate: 4, 'corner-post': 4, post: 4 }],
-    // So are a dovetailed pair's, and the top and bottom plates stay one part.
-    ['dovetail split', { ...SPLIT, splitJoint: 'dovetail' }, { plate: 4, 'corner-post': 4, 'joined-post': 2 }],
+    // So are a dovetailed pair's, but the top plate's tabs run in the other order.
+    [
+      'dovetail split',
+      { ...SPLIT, splitJoint: 'dovetail' },
+      { 'bottom-plate': 2, 'top-plate': 2, 'corner-post': 4, 'joined-post': 2 },
+    ],
+    // Mirror images are two parts. The corner posts at the grooves' far ends are mirrored
+    // too, but turned end for end each is the other.
+    [
+      'panels on adjacent edges',
+      ADJACENT,
+      {
+        'bottom-plate': 1,
+        'top-plate': 1,
+        'corner-post-a': 1,
+        'corner-post-b': 2,
+        'corner-post-c': 1,
+        'panel-a': 1,
+        'panel-b': 1,
+      },
+    ],
+    // Each half serves both plates, on opposite sides of the seam.
+    [
+      'a front panel, split',
+      { ...SPLIT, ...FRONT },
+      {
+        'plate-0': 2,
+        'plate-1': 2,
+        'corner-post-a': 2,
+        'corner-post-b': 2,
+        'joined-post-a': 1,
+        'joined-post-b': 1,
+        panel: 2,
+      },
+    ],
     [
       'split levels',
       { ...SPLIT, levels: 2, postFastening: 'through' },
@@ -168,6 +253,30 @@ describe('printable parts', () => {
     });
   }
 
+  // The solids decide, not the matching under test: each plate is laid on each listed one, either
+  // face up and at every quarter turn, and has to fill it.
+  for (const [name, params] of [
+    ['stock', {}],
+    ['panels on adjacent edges', ADJACENT],
+    ['a front panel, split', { ...SPLIT, ...FRONT }],
+    // Wide tabs, so few to turn.
+    ['dovetail split', { ...SPLIT, splitJoint: 'dovetail', dovetailNeckWidth: 30 }],
+  ] as const) {
+    test(`every plate is a listed one, turned: ${name}`, () => {
+      const frame = rigframe(params);
+      const listed = printableParts(frame).filter((p) => p.kind === 'plate').map((p) => ({ ...p, found: 0 }));
+      for (const role of ['bottom', 'top'] as const) {
+        frame.regions.forEach((_, index) => {
+          const plate = frame.plate(role, index);
+          const fits = listed.filter((p) => [0, 180].some((over) => [0, 90, 180, 270].some((turn) => fills(turned(plate, over, turn), p.shape))));
+          assert.equal(fits.length, 1, `${role} plate ${index} is one of the listed plates`);
+          fits[0]!.found++;
+        });
+      }
+      for (const p of listed) assert.equal(p.found, p.count, `${p.name}s in the frame`);
+    });
+  }
+
   test('a locked panel prints on its outer face, its lips up', () => {
     for (const part of printableParts(rigframe({ ...WALLS, panelLip: true })).filter((p) => p.kind === 'panel')) {
       const b = getBounds(part.shape);
@@ -175,6 +284,30 @@ describe('printable parts', () => {
       const layer = boxBetween(b.xMin - 1, b.yMin - 1, 0, b.xMax + 1, b.yMax + 1, 0.1);
       const area = (b.xMax - b.xMin) * (b.yMax - b.yMin);
       assert.ok(Math.abs(shared(part.shape, layer) - area * 0.1) < 1e-6 * area, `${part.name} lies on its outer face`);
+    }
+  });
+});
+
+describe('congruent parts', () => {
+  const isOne = (a: ValidSolid, b: ValidSolid) => congruent(measurePart(a), measurePart(b));
+
+  test('a part is itself wherever it is, on any face and at any quarter turn', () => {
+    const plate = rigframe(ADJACENT).plate('bottom');
+    // Each face of a cube down in turn.
+    for (const [axis, angle] of [[X, 0], [X, 90], [X, 180], [X, 270], [Y, 90], [Y, 270]] as const) {
+      for (const turn of [0, 90, 180, 270]) {
+        const moved = translate(rotate(rotate(plate, angle, { axis }), turn, { axis: Z }), [31, -17, 5]);
+        assert.ok(isOne(plate, moved), `${angle} about ${axis}, then ${turn}`);
+      }
+    }
+  });
+
+  test('a mirror image is another part, unless the part is its own', () => {
+    const plain = rigframe().plate('bottom');
+    const adjacent = rigframe(ADJACENT).plate('bottom');
+    for (const normal of [X, Y, Z]) {
+      assert.ok(!isOne(adjacent, mirror(adjacent, { normal })), `grooved on adjacent edges, mirrored across ${normal}`);
+      assert.ok(isOne(plain, mirror(plain, { normal })), `plain, mirrored across ${normal}`);
     }
   });
 });

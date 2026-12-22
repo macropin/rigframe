@@ -16,7 +16,7 @@
  * the figure for `boltDiameter`. A clearance that derives from `baseTolerance` is
  * optional the same way.
  */
-import { isoNut, isoScrew } from './iso.js';
+import { isoNut, isoScrew, isoSizes, isoWasher } from './iso.js';
 import type { DovetailSpec } from './dovetail.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';
 import { check } from './params.js';
@@ -129,12 +129,24 @@ export interface RigframeParams {
   readonly boltEngagement: number;
   /** Counterbore the plate outer face for the bolt head. */
   readonly boltCounterbore: boolean;
-  /** Counterbore diameter. Default: the ISO 4762 head plus `counterboreClearance`. */
+  /** Counterbore diameter. Default: the ISO 4762 head, or the washer under it, plus `counterboreClearance`. */
   readonly counterboreDiameter?: number | undefined;
-  /** Clearance round the head, across the diameter, when the counterbore is looked up. */
+  /** Clearance round the head or its washer, across the diameter, when the counterbore is looked up. */
   readonly counterboreClearance: number;
-  /** Counterbore depth. Default: the ISO 4762 head height, so the head seats flush. */
+  /**
+   * Counterbore depth, to its roof. Default: the ISO 4762 head height, plus the washer and
+   * the bridging steps where it has them, so the head seats flush.
+   */
   readonly counterboreDepth?: number | undefined;
+  /**
+   * Seat a plain washer under each bolt head, to spread its clamp over more of the plate:
+   * the counterbore is widened and deepened to take it.
+   */
+  readonly boltWasher: boolean;
+  /** Washer outside diameter. Default: the ISO 7089 washer. */
+  readonly washerDiameter?: number | undefined;
+  /** Washer thickness. Default: the ISO 7089 washer's. */
+  readonly washerThickness?: number | undefined;
 
   // --- Pass-through and joiner fasteners -----------------------------------
   /**
@@ -150,7 +162,10 @@ export interface RigframeParams {
   readonly nutPocket: boolean;
   /** Through mode: nut across the flats. Default: the ISO 4032 nut. */
   readonly nutAcrossFlats?: number | undefined;
-  /** Through mode: nut pocket depth. Default: the ISO 4032 nut thickness. */
+  /**
+   * Through mode: nut pocket depth, to its roof. Default: the ISO 4032 nut thickness, plus
+   * the bridging steps where it has them, so the nut seats flush.
+   */
   readonly nutPocketDepth?: number | undefined;
   /** Through mode: the bolt drops in from above — head in the top plate, nut in the bottom. */
   readonly throughBoltInverted: boolean;
@@ -161,13 +176,18 @@ export interface RigframeParams {
 
   // --- 3D printing ---------------------------------------------------------
   /**
-   * Gradual bridging of the recess on a plate's underside: that many print layers
+   * Gradual bridging of each recess that prints facing the bed: that many print layers
    * of the recess are stepped back before its roof (a slot, a square, then a
    * doubling n-gon) so a slicer bridges up to the hole. 0 = off.
    */
   readonly bridgeLayers: number;
   /** Height of each bridging step: at least the layer height you print at. */
   readonly bridgeLayerHeight: number;
+  /**
+   * The thinnest web allowed: the material left between two cuts, or a cut and a face,
+   * in the plates and posts. A frame with a thinner one is refused. 0 = any.
+   */
+  readonly minWeb: number;
 
   // --- Panels --------------------------------------------------------------
   /** A wall panel on each edge. Needs `panelSeatsInPosts`. */
@@ -272,11 +292,13 @@ export const defaults: RigframeParams = {
   boltEngagement: 16,
   boltCounterbore: true,
   counterboreClearance: 1,
+  boltWasher: false,
   postFastening: 'blind',
   nutPocket: true,
   throughBoltInverted: false,
-  bridgeLayers: 0,
+  bridgeLayers: 2,
   bridgeLayerHeight: 0.3,
+  minWeb: 0,
   grooveFront: false,
   grooveBack: false,
   grooveLeft: false,
@@ -318,6 +340,10 @@ export interface Dims {
   readonly tieRodHoleD: number;
   /** Nut pocket across the flats: the nut plus `boltClearance`. */
   readonly nutPocketAf: number;
+  /** The bolt head's seat, or its washer's, in from the plate's outer face: the counterbore less its bridging steps. */
+  readonly headSeatDepth: number;
+  /** The nut's seat, in from the plate's outer face: the nut pocket less its bridging steps. */
+  readonly nutSeatDepth: number;
   /** Joiner hex cut across the flats: the joiner plus its clearance each side. */
   readonly joinerHexAf: number;
   /**
@@ -348,6 +374,10 @@ export interface Flags {
   /** Post tops sink into the plate above them. */
   readonly rebateTip: boolean;
   readonly hasRebate: boolean;
+  /** The head counterbores print facing the bed, so they are bridged. */
+  readonly headBridged: boolean;
+  /** The nut pockets print facing the bed, so they are bridged. */
+  readonly nutBridged: boolean;
   /** Split pairs are actually joined: there is a split to join. */
   readonly joinedSplitPosts: boolean;
   /** Any edge carries a wall panel. */
@@ -379,6 +409,20 @@ export function withBays(params: Partial<RigframeParams>): Partial<RigframeParam
 }
 
 /**
+ * Which recesses print facing the bed, their roofs over air. A plate prints as modelled,
+ * so its underside's do: the head counterbore, or an inverted pass-through column's nut
+ * pocket. A blind or joiner frame's top plate is its bottom plate turned over, usually one
+ * part printed one way, so its counterbores do too.
+ */
+function recessesOnBed(p: RigframeParams) {
+  const through = p.postFastening === 'through';
+  return {
+    head: p.boltCounterbore && !(through && p.throughBoltInverted),
+    nut: through && p.nutPocket && p.throughBoltInverted,
+  };
+}
+
+/**
  * Fills in every optional parameter: clearances from `baseTolerance`, fastener sizes
  * from the ISO tables, a thin post's depth from the corner post.
  */
@@ -394,15 +438,31 @@ export function settle(params: RigframeParams): SettledParams {
     p.nutAcrossFlats === undefined || p.nutPocketDepth === undefined || p.joinerAcrossFlats === undefined
       ? isoNut(p.boltDiameter)
       : undefined;
+  // Without a washer to seat, a size the tables don't carry needs no washer given.
+  const washer =
+    (p.washerDiameter === undefined || p.washerThickness === undefined) &&
+    (p.boltWasher || isoSizes.includes(p.boltDiameter))
+      ? isoWasher(p.boltDiameter)
+      : undefined;
+  const washerDiameter = p.washerDiameter ?? washer?.diameter ?? 0;
+  const washerThickness = p.washerThickness ?? washer?.thickness ?? 0;
+  // A looked-up recess is deepened by what its bridging steps take, so what it holds seats flush.
+  const steps = p.bridgeLayers * p.bridgeLayerHeight;
+  const onBed = recessesOnBed(p);
   return {
     ...p,
     postRebateClearance: p.postRebateClearance ?? p.baseTolerance,
     postHoleDiameter: p.postHoleDiameter ?? p.boltDiameter - screw!.pitch,
-    counterboreDiameter: p.counterboreDiameter ?? screw!.headDiameter + p.counterboreClearance,
-    counterboreDepth: p.counterboreDepth ?? screw!.headHeight,
+    counterboreDiameter:
+      p.counterboreDiameter ??
+      Math.max(screw!.headDiameter, p.boltWasher ? washerDiameter : 0) + p.counterboreClearance,
+    counterboreDepth:
+      p.counterboreDepth ?? screw!.headHeight + (p.boltWasher ? washerThickness : 0) + (onBed.head ? steps : 0),
+    washerDiameter,
+    washerThickness,
     tieRodClearance: p.tieRodClearance ?? p.baseTolerance,
     nutAcrossFlats: p.nutAcrossFlats ?? nut!.acrossFlats,
-    nutPocketDepth: p.nutPocketDepth ?? nut!.thickness,
+    nutPocketDepth: p.nutPocketDepth ?? nut!.thickness + (onBed.nut ? steps : 0),
     // A coupling nut matches the plain nut for its thread across the flats.
     joinerAcrossFlats: p.joinerAcrossFlats ?? nut!.acrossFlats,
     joinerClearance: p.joinerClearance ?? p.baseTolerance,
@@ -422,6 +482,7 @@ export function flagsOf(p: SettledParams): Flags {
   const rebateBase = p.postRebate === 'bottom' || p.postRebate === 'both';
   const rebateTip = p.postRebate === 'top' || p.postRebate === 'both';
   const hasSplits = p.splitWidths.length > 0 || p.splitDepths.length > 0;
+  const onBed = recessesOnBed(p);
   return {
     throughMode,
     joinerMode,
@@ -430,6 +491,8 @@ export function flagsOf(p: SettledParams): Flags {
     rebateBase,
     rebateTip,
     hasRebate: rebateBase || rebateTip,
+    headBridged: onBed.head && p.bridgeLayers > 0,
+    nutBridged: onBed.nut && p.bridgeLayers > 0,
     joinedSplitPosts: p.splitPostsJoined && hasSplits,
     hasGroove: p.grooveFront || p.grooveBack || p.grooveLeft || p.grooveRight,
     hasSplits,
@@ -444,6 +507,7 @@ export function dimsOf(p: SettledParams, f: Flags): Dims {
   // Added once, across the flats, as the plate hole takes it across its bore.
   const nutPocketAf = p.nutAcrossFlats + p.boltClearance;
   const joinerHexAf = p.joinerAcrossFlats + 2 * p.joinerClearance;
+  const steps = p.bridgeLayers * p.bridgeLayerHeight;
   const equal = (p.boxHeight - (p.levels + 1) * p.plateThickness) / p.levels;
   const bayHeights =
     p.bayHeights.length > 0 ? [...p.bayHeights] : Array.from({ length: Math.max(0, Math.floor(p.levels)) }, () => equal);
@@ -453,6 +517,8 @@ export function dimsOf(p: SettledParams, f: Flags): Dims {
     boltHoleD,
     tieRodHoleD,
     nutPocketAf,
+    headSeatDepth: p.counterboreDepth - (f.headBridged ? steps : 0),
+    nutSeatDepth: p.nutPocketDepth - (f.nutBridged ? steps : 0),
     joinerHexAf,
     postBoreD: f.joinerMode ? joinerHexAf : f.throughMode ? tieRodHoleD : p.postHoleDiameter,
     cornerRound: p.plateCornerRadius,

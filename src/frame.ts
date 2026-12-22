@@ -361,8 +361,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
       holeD: d.boltHoleD,
       outerFace,
       recess,
-      // These plates print as modelled, so the recess that faces down is on z = 0.
-      bridgeLayers: outerFace === 'bottom' ? p.bridgeLayers : 0,
+      bridgeLayers: (nut ? f.nutBridged : f.headBridged) ? p.bridgeLayers : 0,
       bridgeLayerHeight: p.bridgeLayerHeight,
       grooves: rectsInRect(grooves, region),
       grooveDepth: p.panelGrooveDepth,

@@ -9,6 +9,7 @@ import { dovetailSpecOf, layoutSpecOf, type Dims, type Flags, type SettledParams
 import { dovetailTabs, junctionRadius, pinHoleD, pinShift } from './dovetail.js';
 import { minPostGap, postCenters, seams } from './layout.js';
 import { check } from './params.js';
+import { columnToGroove, thinnestWeb } from './webs.js';
 
 const COS30 = Math.cos(Math.PI / 6);
 
@@ -129,30 +130,35 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   );
   check(
     !p.boltCounterbore || p.counterboreDepth < p.plateThickness,
-    'counterboreDepth must be less than plateThickness',
+    'counterboreDepth must be less than plateThickness (unset, it is the head height, plus washerThickness with boltWasher and bridgeLayers * bridgeLayerHeight where it is bridged)',
   );
   check(
     !p.boltCounterbore || p.counterboreDiameter > d.boltHoleD,
     'counterboreDiameter must exceed the bolt hole diameter',
   );
+  check(!p.boltWasher || p.washerThickness > 0, 'washerThickness must be positive');
+  check(
+    !p.boltWasher || p.washerDiameter > d.boltHoleD,
+    'washerDiameter must exceed the bolt hole diameter (the washer must seat on the plate round it)',
+  );
+  check(
+    !p.boltWasher || !p.boltCounterbore || p.counterboreDiameter >= p.washerDiameter,
+    'counterboreDiameter must be at least washerDiameter (the washer must drop into the counterbore)',
+  );
 
   // --- gradual bridging ---------------------------------------------------
-  // The recess on a plate's underside is the head counterbore, or the nut pocket
-  // when an inverted pass-through column puts it there. Its steps must fit in it.
-  const bridgedNut = f.throughMode && p.nutPocket && p.throughBoltInverted;
-  const bridgedCbore = p.boltCounterbore && !(f.throughMode && p.throughBoltInverted);
-  const bridgeDepth = p.bridgeLayers * p.bridgeLayerHeight;
+  // The steps must fit in the recess they bridge, with a seat left below them.
   check(
     p.bridgeLayers >= 0 && whole(p.bridgeLayers),
     'bridgeLayers must be a non-negative whole number (it counts print layers)',
   );
   check(p.bridgeLayers === 0 || p.bridgeLayerHeight > 0, 'bridgeLayerHeight must be positive when bridgeLayers > 0');
   check(
-    p.bridgeLayers === 0 || !bridgedCbore || bridgeDepth < p.counterboreDepth,
+    !f.headBridged || d.headSeatDepth > 0,
     'the bridging support layers are deeper than the counterbore (reduce bridgeLayers / bridgeLayerHeight, or deepen counterboreDepth)',
   );
   check(
-    p.bridgeLayers === 0 || !bridgedNut || bridgeDepth < p.nutPocketDepth,
+    !f.nutBridged || d.nutSeatDepth > 0,
     'the bridging support layers are deeper than the nut pocket (reduce bridgeLayers / bridgeLayerHeight, or deepen nutPocketDepth)',
   );
 
@@ -173,11 +179,11 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(!f.hasRebate || p.postRebateDepth < p.plateThickness, 'postRebateDepth must be less than plateThickness');
   check(
     !f.hasRebate || !p.boltCounterbore || p.postRebateDepth + p.counterboreDepth < p.plateThickness,
-    'the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth or counterboreDepth)',
+    'the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth, counterboreDepth or bridgeLayers, or thicken the plate)',
   );
   check(
     !f.hasRebate || !(f.throughMode && p.nutPocket) || p.postRebateDepth + p.nutPocketDepth < p.plateThickness,
-    'the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth or nutPocketDepth)',
+    'the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth, nutPocketDepth or bridgeLayers, or thicken the plate)',
   );
   check(
     p.levels === 1 || p.postRebate !== 'both' || 2 * p.postRebateDepth < p.plateThickness,
@@ -264,10 +270,16 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     !f.throughMode || !p.nutPocket || d.nutPocketAf > d.boltHoleD,
     'the nut pocket must exceed the bolt hole diameter (the pocket must surround the rod hole)',
   );
-  // The nut pocket is on the outer face, the grooves on the inner one.
+  // The nut pocket is on the outer face, the grooves on the inner one, so they meet only
+  // where they overlap both in depth and in plan. In plan the pocket counts at its corners.
+  // In depth it goes to the nut's seat: the bridging steps past it stay inside its outline.
   check(
-    !f.throughMode || !p.nutPocket || !f.hasGroove || p.nutPocketDepth + p.panelGrooveDepth < p.plateThickness,
-    'nut pocket and panel groove would overlap inside the plate',
+    !f.throughMode ||
+      !p.nutPocket ||
+      !f.hasGroove ||
+      d.nutSeatDepth + p.panelGrooveDepth < p.plateThickness ||
+      columnToGroove(p, f, d) > d.nutPocketAf / COS30 / 2,
+    'nut pocket and panel groove would overlap inside the plate (reduce panelGrooveDepth or nutPocketDepth, or thicken the plate)',
   );
 
   // --- joiner fasteners (worst case: the hex's circumscribed diameter) ----
@@ -297,6 +309,17 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     !f.hasSplits || minPostGap(postCenters(layoutSpecOf(p, f, d))) > p.postSize - 1e-6,
     'split posts would overlap their neighbours (reduce splits/posts or enlarge the box)',
   );
+
+  // --- thinnest web -------------------------------------------------------
+  // The checks above only keep the cuts from meeting: this asks for more between them.
+  check(p.minWeb >= 0, 'minWeb must be non-negative');
+  if (p.minWeb > 0) {
+    const web = thinnestWeb(p, f, d);
+    check(
+      web.thickness >= p.minWeb - 1e-9,
+      `minWeb: ${web.where} is ${web.thickness.toFixed(2)} mm thick, less than ${p.minWeb} (it is set by ${web.setBy})`,
+    );
+  }
 
   // --- split joint --------------------------------------------------------
   check(p.splitJoint === 'butt' || p.splitJoint === 'dovetail', "splitJoint must be 'butt' or 'dovetail'");

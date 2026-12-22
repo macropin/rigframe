@@ -53,17 +53,20 @@ const GRID: Partial<RigframeParams> = { postsAlongWidth: 2, postsAlongDepth: 1 }
 const THIN: Partial<RigframeParams> = { ...GRID, intermediatePostStyle: 'thin' };
 
 /**
- * A case. One that names no `intermediatePostStyle` builds block intermediates, as every
- * case did before thin became the default, so its golden still pins the block geometry
- * it was written for; the thin cases name their style.
+ * A case. One that names no `intermediatePostStyle` builds block intermediates, and one that
+ * names no `bridgeLayers` plain recesses, as every case did before thin posts and bridging
+ * became the default, so its golden still pins the geometry it was written for; the thin and
+ * the bridged cases name theirs.
  */
 const c = (name: string, part: CasePart, given: Partial<RigframeParams> = {}, index?: number): RenderCase => {
-  const params: Partial<RigframeParams> = { intermediatePostStyle: 'block', ...given };
+  const params: Partial<RigframeParams> = { intermediatePostStyle: 'block', bridgeLayers: 0, ...given };
   return index === undefined ? { name, part, params } : { name, part, params, index };
 };
 const thin: Partial<RigframeParams> = { intermediatePostStyle: 'thin' };
 
 export const renderCases: readonly RenderCase[] = [
+  // The frame exactly as it comes.
+  { name: 'stock_assembled', part: 'assembled', params: {} },
   c('plate', 'plate'),
   c('post', 'post'),
   c('assembled', 'assembled'),
@@ -73,6 +76,8 @@ export const renderCases: readonly RenderCase[] = [
   c('through_post', 'post', { postFastening: 'through' }),
   c('through_nut_plate', 'nut_plate', { postFastening: 'through' }),
   c('through_assembled', 'assembled', { postFastening: 'through' }),
+  // Panelled: each nut pocket and the grooves beside it go past one another in depth, clear in plan.
+  c('through_paneled_assembled', 'assembled', { ...THIN, postFastening: 'through', showPanels: true, ...FLUSH }),
   // Inverted: the counterbore moves to the top plate, the nut pocket to the bottom.
   c('through_inverted_plate', 'plate', { postFastening: 'through', throughBoltInverted: true }),
   c('through_inverted_top_plate', 'nut_plate', { postFastening: 'through', throughBoltInverted: true }),
@@ -101,10 +106,15 @@ export const renderCases: readonly RenderCase[] = [
     grooveLeft: true,
     grooveBack: true,
   }),
-  // Bridging: only the recess on a plate's underside is stepped.
+  // Bridging: only a recess that prints facing the bed is stepped, and deepened by its steps.
   c('bridged_plate', 'plate', { bridgeLayers: 2 }),
+  c('bridged_turned_top_plate', 'nut_plate', { bridgeLayers: 2 }),
   c('bridged_top_plate_unchanged', 'nut_plate', { postFastening: 'through', bridgeLayers: 2 }),
   c('bridged_nut_pocket_plate', 'plate', { postFastening: 'through', throughBoltInverted: true, bridgeLayers: 2 }),
+  // A washer under each head: a wider, deeper counterbore, in whichever plate has the head.
+  c('washer_plate', 'plate', { boltWasher: true }),
+  c('washer_bridged_plate', 'plate', { boltWasher: true, bridgeLayers: 2 }),
+  c('washer_through_inverted_top_plate', 'nut_plate', { boltWasher: true, postFastening: 'through', throughBoltInverted: true }),
   // Post rebates.
   c('rebate_plate', 'plate', { postRebate: 'both' }),
   c('rebate_top_plate', 'nut_plate', { postRebate: 'both' }),

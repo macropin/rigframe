@@ -115,6 +115,12 @@ interface Vertex {
  * The nominal seam along one segment, from its start to its end: a straight butt seam
  * to the strip, the strip's corners, and on to the end. Each corner carries its radius;
  * the ends are left sharp, for the sub-plate's corners to take.
+ *
+ * Note: the low sub-plate has the first tab in every plate, so a blind or joiner frame's
+ * top plate is not its bottom plate turned over, and `printableParts()` lists the two
+ * apart. They could be one part: give the top plate's high sub-plate the first tab, and
+ * turn its pin holes' teardrops over with it (`plateTools()`). Its halves would then no
+ * longer mate with ones printed before.
  */
 function segmentPath(seam: Seam, segment: SeamSegment, spec: DovetailSpec): Vertex[] {
   // Local coordinates: u along the seam, v across it, toward the high side.

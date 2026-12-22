@@ -11,15 +11,12 @@ import {
   exportSTEP,
   exportSTL,
   getBounds,
-  measureArea,
-  measureVolume,
   mesh,
   meshEdges,
   OcctWasmAdapter,
   registerKernel,
   toBufferGeometryData,
   unwrap,
-  type ValidSolid,
 } from 'brepjs';
 import { OcctKernel } from 'occt-wasm';
 import createOcct from 'occt-wasm/dist/occt-wasm.js';
@@ -27,7 +24,9 @@ import kernelUrl from 'occt-wasm/dist/occt-wasm.wasm?url';
 
 import {
   bom,
+  congruent,
   DesignError,
+  measurePart,
   partColours,
   printableParts,
   rigframe,
@@ -226,41 +225,14 @@ function tessellate(part: PlacedPart, lift: number): PartMesh {
   };
 }
 
-/** Volume, area and sorted extents: alike for a part wherever it is placed and however turned. */
-interface Signature {
-  readonly volume: number;
-  readonly area: number;
-  readonly extents: readonly number[];
-}
-
-function signatureOf(shape: ValidSolid): Signature {
-  const b = getBounds(shape);
-  return {
-    volume: unwrap(measureVolume(shape)),
-    area: unwrap(measureArea(shape)),
-    extents: [b.xMax - b.xMin, b.yMax - b.yMin, b.zMax - b.zMin].sort((x, y) => x - y),
-  };
-}
-
-/** How far apart two signatures are, relatively: about 0 for the same part. */
-function distance(a: Signature, b: Signature): number {
-  const rel = (x: number, y: number) => Math.abs(x - y) / Math.max(1, Math.abs(x), Math.abs(y));
-  return Math.max(rel(a.volume, b.volume), rel(a.area, b.area), ...a.extents.map((e, i) => rel(e, b.extents[i] ?? 0)));
-}
-
 /** The parts list, each printable part with the assembly's parts it is printed for. */
 function describeParts(parts: readonly PrintablePart[], placed: readonly PlacedPart[]): PrintableInfo[] {
-  const signatures = parts.map((part) => signatureOf(part.shape));
+  const measures = parts.map((part) => measurePart(part.shape));
   const owners = new Map<string, string[]>(parts.map((part) => [part.name, []]));
   for (const p of placed) {
-    const own = signatureOf(p.shape);
-    let best: { name: string; d: number } | undefined;
-    parts.forEach((part, i) => {
-      if (part.kind !== p.kind) return;
-      const d = distance(own, signatures[i]!);
-      if (d < 1e-4 && (!best || d < best.d)) best = { name: part.name, d };
-    });
-    if (best) owners.get(best.name)!.push(p.name);
+    const own = measurePart(p.shape);
+    const part = parts.find((candidate, i) => candidate.kind === p.kind && congruent(own, measures[i]!));
+    if (part) owners.get(part.name)!.push(p.name);
   }
   return parts.map((part) => {
     const b = getBounds(part.shape);

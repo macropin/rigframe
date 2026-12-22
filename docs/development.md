@@ -57,17 +57,19 @@ One file per concern. The first seven are arithmetic and need no kernel.
 | --- | --- |
 | `params.ts` | `DesignError` and `check()` |
 | `config.ts` | `RigframeParams`, `defaults` and the option unions; the settled parameters, derived dimensions and flags |
-| `iso.ts` | The ISO 261 coarse pitch, ISO 4762 socket cap head and ISO 4032 hex nut tables |
+| `iso.ts` | The ISO 261 coarse pitch, ISO 4762 socket cap head, ISO 4032 hex nut and ISO 7089 washer tables |
 | `outline.ts` | Closed 2D outlines of lines and arcs: exact area, rigid moves, the mitred offset, the brepjs drawing |
 | `layout.ts` | Post layout and placement, the columns, the seams, the sub-plate grid, the wall panels |
 | `dovetail.ts` | The dovetail split joint in plan: the tabs along each seam, a sub-plate's outline, the pin channels |
 | `profiles.ts` | Post outlines — rounded corner, rectangle — placed in plate coordinates |
 | `validate.ts` | The checks, in order |
+| `webs.ts` | The material left between the cuts, for `minWeb`. No kernel |
 | `solid.ts` | `single()` and the boolean helpers |
 | `slab.ts` | The plate blank, `chamferedSlab()` |
 | `fasteners.ts` | `platePocket()`, `bridgedRecess()`, `postPocket()`, `teardropHole()` |
 | `plate.ts`, `post.ts`, `panel.ts` | The part builders, each from its specification |
 | `frame.ts` | `rigframe(params)`: the frame's layout, parts, placement, assembly and checks |
+| `congruent.ts` | Whether two parts are one part to print, mirror images apart |
 | `bom.ts` | The bill of materials, and the printable parts |
 | `cli.ts` | The `rigframe` command |
 | `index.ts` | The public API |
@@ -81,7 +83,7 @@ One file per concern. The first seven are arithmetic and need no kernel.
 | render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
-| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners, rods, joiners, nuts and heads in their cuts, bridging steps, chamfer faces, dovetailed seams and their pin, a plate of another footprint, and the frame-wide checks |
+| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pin, a plate of another footprint, and the frame-wide checks |
 | tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end |
 | web | `tests/web.test.ts` | The configurator's form has a field for every parameter, at the library's default and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
 

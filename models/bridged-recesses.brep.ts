@@ -4,16 +4,17 @@
  * underside and cut in half through the column, so the slot bridging the recess and
  * the square closing onto the hole show as two fine ledges in its roof.
  *
- * Each recess is the library's own `platePocket`, at the frame's bridging layers and
- * dimensions.
+ * Each recess is the library's own `platePocket`, at the bridging layers and dimensions of
+ * a frame that has it on the underside.
  */
 import { compound, translate } from 'brepjs';
 
 import { boxBetween, cutTools, platePocket, rigframe } from '../src/index.js';
 import { single } from './scene.js';
 
-const frame = rigframe({ postFastening: 'through', throughBoltInverted: true, bridgeLayers: 2 });
-const p = frame.params;
+const headBelow = rigframe({ postFastening: 'through' });
+const nutBelow = rigframe({ postFastening: 'through', throughBoltInverted: true });
+const p = headBelow.params;
 const t = p.plateThickness;
 const SIZE = 30;
 const GAP = 12;
@@ -23,7 +24,7 @@ function coupon(recess: Parameters<typeof platePocket>[0]['recess'], x: number) 
   const slab = boxBetween(-SIZE / 2, 0, 0, SIZE / 2, SIZE / 2, t);
   const tools = platePocket({
     thickness: t,
-    holeD: frame.dims.boltHoleD,
+    holeD: headBelow.dims.boltHoleD,
     recess,
     bridgeLayers: p.bridgeLayers,
     bridgeLayerHeight: p.bridgeLayerHeight,
@@ -33,7 +34,8 @@ function coupon(recess: Parameters<typeof platePocket>[0]['recess'], x: number) 
 
 const counterbore = () =>
   coupon({ kind: 'counterbore', diameter: p.counterboreDiameter, depth: p.counterboreDepth }, -(SIZE + GAP) / 2);
-const nutPocket = () => coupon({ kind: 'nut', acrossFlats: frame.dims.nutPocketAf, depth: p.nutPocketDepth }, (SIZE + GAP) / 2);
+const nutPocket = () =>
+  coupon({ kind: 'nut', acrossFlats: nutBelow.dims.nutPocketAf, depth: nutBelow.params.nutPocketDepth }, (SIZE + GAP) / 2);
 
 export const expected = {
   bounds: { xMin: -SIZE - GAP / 2, xMax: SIZE + GAP / 2, yMin: 0, yMax: SIZE / 2, zMin: 0, zMax: t },

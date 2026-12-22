@@ -27,7 +27,7 @@ export {
   type SettledParams,
   type SplitJoint,
 } from './config.js';
-export { isoNut, isoScrew, isoSizes, type NutSpec, type ScrewSpec } from './iso.js';
+export { isoNut, isoScrew, isoSizes, isoWasher, type NutSpec, type ScrewSpec, type WasherSpec } from './iso.js';
 export { validate } from './validate.js';
 export { Outline, type Bounds2D, type Point, type Segment } from './outline.js';
 export {
@@ -107,3 +107,4 @@ export {
   type Rigframe,
 } from './frame.js';
 export { bom, printableParts, type BomRow, type PrintablePart } from './bom.js';
+export { congruent, measurePart, type PartMeasure } from './congruent.js';

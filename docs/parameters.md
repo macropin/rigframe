@@ -79,9 +79,12 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 | `postHoleDiameter` | *ISO* | Pilot hole in blind post ends: the tapping drill, nominal less the coarse pitch. |
 | `boltEngagement` | 16 | How deep a blind bolt engages each post end. |
 | `boltCounterbore` | `true` | Counterbore the plate outer face for the bolt head. |
-| `counterboreDiameter` | *ISO* | The ISO 4762 socket cap head, plus `counterboreClearance`. |
-| `counterboreClearance` | 1 | Clearance round the head, across the diameter, when the counterbore is looked up. |
-| `counterboreDepth` | *ISO* | The ISO 4762 head height, so the head seats flush. |
+| `counterboreDiameter` | *ISO* | The ISO 4762 socket cap head, or the washer under it, plus `counterboreClearance`. |
+| `counterboreClearance` | 1 | Clearance round the head or its washer, across the diameter, when the counterbore is looked up. |
+| `counterboreDepth` | *ISO* | Depth to the roof: the ISO 4762 head height, plus the washer and the bridging steps where it has them, so the head seats flush. |
+| `boltWasher` | `false` | Seat a plain washer under each bolt head, to spread its clamp over more of the plate. |
+| `washerDiameter` | *ISO* | The ISO 7089 washer's outside diameter. |
+| `washerThickness` | *ISO* | The ISO 7089 washer's thickness. |
 
 ## Pass-through and joiner fasteners
 
@@ -91,20 +94,21 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 | `tieRodClearance` | *base* | Through mode: clearance on the post through hole, per side. |
 | `nutPocket` | `true` | Through mode: recess a hex nut pocket in the captured-nut plate. |
 | `nutAcrossFlats` | *ISO* | Through mode: the ISO 4032 nut across the flats. The pocket is this plus `boltClearance`. |
-| `nutPocketDepth` | *ISO* | Through mode: the ISO 4032 nut thickness, so the nut seats flush. |
+| `nutPocketDepth` | *ISO* | Through mode: depth to the roof: the ISO 4032 nut thickness, plus the bridging steps where it has them, so the nut seats flush. |
 | `throughBoltInverted` | `false` | Through mode: the bolt drops in from above — head in the top plate, nut in the bottom. |
 | `joinerAcrossFlats` | *ISO* | Joiner mode: the joiner across the flats; a coupling nut matches the plain nut. |
 | `joinerClearance` | *base* | Joiner mode: clearance on the hex cut, per side. |
 
 The ISO tables cover M1.6 to M24 ([`src/iso.ts`](../src/iso.ts)). Any other size builds when every
-*ISO* dimension is given.
+*ISO* dimension is given, the washer's only with `boltWasher`.
 
 ## 3D printing
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `bridgeLayers` | 0 | Bridging steps in the roof of the recess on each plate's underside: a slot, a square, then a doubling n-gon. 0 = off. |
+| `bridgeLayers` | 2 | Bridging steps in the roof of each recess that prints facing the bed: a slot, a square, then a doubling n-gon. 0 = off. See [Bridged unsupported holes](features.md#bridged-unsupported-holes). |
 | `bridgeLayerHeight` | 0.3 | Height of each step: at least the layer height you print at. |
+| `minWeb` | 0 | The thinnest web allowed: the material left between two cuts, or a cut and a face, in the plates and posts. A frame with a thinner one is refused. 0 = any. See [Validation](features.md#validation). |
 
 ## Panels
 
@@ -134,7 +138,7 @@ The ISO tables cover M1.6 to M24 ([`src/iso.ts`](../src/iso.ts)). Any other size
 | `dovetailAngle` | `20` | The flank angle from the pull direction, in degrees. |
 | `dovetailCornerRadius` | `2` | The radius every corner of the tabs is rounded to, before the clearance: a tab's head ends up smaller by `dovetailClearance`, its socket larger. |
 | `dovetailClearance` | *base* | Fit clearance per side, along the whole seam and round the pin. |
-| `dovetailChamfer` | `0.5` | 45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in. Both, so the top and bottom plates stay one part. 0 for none. |
+| `dovetailChamfer` | `0.5` | 45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in. Both, so a joined pair serves either way up. 0 for none. |
 | `dovetailPinD` | `1.75` | The pin's diameter: filament or rod, in a teardrop hole along the seam at mid-thickness, pushed in from the plate edge. 0 for no pin. |
 
 ## Display
