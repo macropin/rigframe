@@ -66,16 +66,24 @@ export {
 } from './layout.js';
 export {
   dovetailFlare,
+  dovetailJoint,
+  dovetailPlay,
   dovetailTabs,
+  headFlat,
   junctionRadius,
   pinChannels,
   pinExtent,
   pinHoleD,
-  pinShift,
+  pinOffsets,
+  snapHalfThickness,
+  snapHeight,
+  snapRuns,
+  widestPinOffset,
   subPlateOutline,
   tabRun,
   type DovetailSpec,
   type PinChannel,
+  type SnapRun,
   type Tabs,
 } from './dovetail.js';
 export { postRidges, ridgesClear, type Ridge, type RidgeSpec } from './ridges.js';
@@ -100,6 +108,7 @@ export {
 export { plate, plateTools, type PlateJoint, type PlateRebates, type PlateRidges, type PlateSpec } from './plate.js';
 export { blockPost, cornerPost, type BlockPostSpec, type CornerPostSpec } from './post.js';
 export { panel } from './panel.js';
+export { ladderParts, ladders, type Ladder, type LadderMark, type LadderParameter, type LadderRung } from './ladder.js';
 export {
   partColours,
   rigframe,

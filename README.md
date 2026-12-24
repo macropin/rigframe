@@ -90,6 +90,8 @@ renders.
   ridges that stop it turning.
 - **Split plates** for small print beds, the seam post joined into one part spanning the seam or
   doubled into a touching pair, the seam butted or dovetailed.
+- **Calibration ladders** for the dovetail's press fit, cut from your frame's own seam:
+  [calibrate it](docs/calibration.md) before printing plates.
 - **Bridging** of the unsupported roof of every recess that prints facing the bed.
 - **Wall panels** seated in full grooves in the posts and plates, sized from the groove, optionally
   flush with the edge, or locked into the posts by a lip at each end.
@@ -114,6 +116,8 @@ Bill of materials:
 `rigframe export` writes every distinct printable part as STEP and STL, each in its print
 orientation, with a `parts.json` of what to print and how many. Parts are taken from the placed
 geometry, so a post grooved for a panel is exported grooved.
+
+`rigframe calibrate` writes the test pieces to [calibrate a dovetail seam](docs/calibration.md) with.
 
 ## Configurator
 
@@ -146,8 +150,8 @@ make
 ```
 
 `make` lists every target: the tests, `verify` (the [models](models/) against their declared
-dimensions), `render` (the previews in [media/](media/)), `bom` and `export` for any parameters,
-the [examples](examples/) and the [configurator](#configurator). See
+dimensions), `render` (the previews in [media/](media/)), `bom`, `export` and `calibrate` for any
+parameters, the [examples](examples/) and the [configurator](#configurator). See
 [development.md](docs/development.md).
 
 The test suite runs in layers — render, validate, layout, fit, tooling and web — each described in
@@ -160,13 +164,14 @@ The test suite runs in layers — render, validate, layout, fit, tooling and web
 | `tests/` | The test suite and its baselines |
 | `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts) and a [custom deck](examples/custom-deck/) |
 | `web/` | The [configurator](#configurator) |
-| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [development](docs/development.md) |
+| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [calibration](docs/calibration.md), [development](docs/development.md) |
 
 ## Further reading
 
 - [docs/features.md](docs/features.md) — each feature, with its parameters and renders.
 - [docs/library.md](docs/library.md) — the API, custom parts, recipes.
 - [docs/parameters.md](docs/parameters.md) — every parameter and its default.
+- [docs/calibration.md](docs/calibration.md) — finding the dovetail's fit on your printer.
 - [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
 - [examples/README.md](examples/README.md) — Rigframe used as a library.
 - [Rigframe twin](https://github.com/macropin/rigframe-twin) — a whole build: a radio go box.

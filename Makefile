@@ -105,6 +105,10 @@ bom: node_modules
 export: node_modules
 	$(NODE) src/cli.ts export $(FRAME) --out $(OUT)/export
 
+## calibrate: write the dovetail's calibration ladders as STEP + STL into out/calibration (CONFIG=, SET=)
+calibrate: node_modules
+	@$(NODE) src/cli.ts calibrate $(FRAME) --out $(OUT)/calibration
+
 ## examples: verify the examples, which use the built package as a consumer would
 examples: build
 	$(MAKE) -C examples verify
@@ -126,4 +130,4 @@ clean:
 	rm -rf $(OUT) dist web/dist
 
 .PHONY: help install build typecheck test test-render test-validate test-layout test-fit test-tooling \
-	test-web test-update verify render preview bom export examples web web-build all clean
+	test-web test-update verify render preview bom export calibrate examples web web-build all clean

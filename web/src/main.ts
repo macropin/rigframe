@@ -17,7 +17,7 @@ import {
   type SplitsField,
   type ToggleField,
 } from './schema.js';
-import { buildParams, decode, encode, resolve, same, withValue, type Changes, type Resolved, type Value } from './state.js';
+import { buildParams, decode, encode, formatNumber as format, resolve, same, withValue, type Changes, type Resolved, type Value } from './state.js';
 import type { FrameParams, PrintableInfo, Request, WorkerMessage } from './protocol.js';
 import { Viewer } from './viewer.js';
 
@@ -51,7 +51,6 @@ const ui = {
   kernel: element('kernel-status'),
 };
 
-const format = (v: number, places = 3) => String(Math.round(v * 10 ** places) / 10 ** places);
 const unitOf = (unit: string) => (unit ? ` ${unit}` : '');
 
 // ---------------------------------------------------------------------------
@@ -636,12 +635,14 @@ function numberControl(field: NumberField): Control {
 const AUTO_SOURCE: Record<AutoField['from'], string> = {
   iso: 'auto',
   base: 'the base tolerance',
+  halfBase: 'half the base tolerance',
   groove: 'half the groove depth',
   corner: "the corner posts' reach",
+  bolts: "the room beside the seam posts' bolts",
 };
-const AUTO_TAG: Record<AutoField['from'], string> = { iso: 'auto · ISO', base: 'auto · base', groove: 'auto · ½ groove', corner: 'auto · corner' };
+const AUTO_TAG: Record<AutoField['from'], string> = { iso: 'auto · ISO', base: 'auto · base', halfBase: 'auto · ½ base', groove: 'auto · ½ groove', corner: 'auto · corner', bolts: 'auto · bolts' };
 
-/** A number box that may be left empty, for the ISO figure, the base tolerance, half the groove depth or the corner's reach. */
+/** A number box that may be left empty, for the ISO figure, the base tolerance or half of it, half the groove depth, the corner's reach or the room beside the bolts. */
 function autoControl(field: AutoField): Control {
   const id = `param-${field.name}`;
   const row = fieldRow(field, id, 'auto');

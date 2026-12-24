@@ -1,7 +1,7 @@
 /**
  * A dovetailed split plate going together: the high sub-plate held above the low one,
- * its tabs over their sockets, to drop straight in. A pin pushed in along the seam
- * from the plate edge then locks them.
+ * its tabs over their sockets, to press straight in until the ridges on their ends snap
+ * home. A pair of pins pushed in along the seam from the plate edge then locks them.
  */
 import { compound, translate } from 'brepjs';
 

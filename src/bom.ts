@@ -12,9 +12,9 @@
  */
 import { getBounds, rotate, translate, type ValidSolid } from 'brepjs';
 
-import { printsTurned } from './config.js';
+import { dovetailSpecOf, printsTurned } from './config.js';
 import { congruent, measurePart, type PartMeasure } from './congruent.js';
-import { pinExtent } from './dovetail.js';
+import { pinExtent, pinOffsets } from './dovetail.js';
 import type { BayPanel, PlateRole, Rigframe } from './frame.js';
 import type { Placement } from './layout.js';
 import { cornerAngle } from './profiles.js';
@@ -145,22 +145,23 @@ export function bom(frame: Rigframe): BomRow[] {
     }
   }
 
-  // The dovetail seams' pins: one along each seam segment that reaches a plate edge, in every plate.
+  // The dovetail seams' pins: a pair, or one, along each seam segment that reaches a plate edge, in every plate.
   if (f.dovetailSeams && p.dovetailPinD > 0) {
+    const abreast = pinOffsets(dovetailSpecOf(p)).length;
     const lengths = new Map<number, number>();
     for (const seam of frame.seams) {
       for (const segment of seam.segments) {
         const extent = pinExtent(segment);
         if (!extent) continue;
         const key = round1(extent[1] - extent[0]);
-        lengths.set(key, (lengths.get(key) ?? 0) + levels + 1);
+        lengths.set(key, (lengths.get(key) ?? 0) + abreast * (levels + 1));
       }
     }
     for (const [length, qty] of [...lengths].sort((a, b) => b[0] - a[0])) {
       rows.push({
         part: 'pin',
         qty,
-        note: `${p.dovetailPinD} mm filament or rod, ${length} mm long, along the seams of each plate, pushed in from the plate edge`,
+        note: `${p.dovetailPinD} mm filament or rod, ${length} mm long, ${abreast > 1 ? 'in pairs ' : ''}along the seams of each plate, pushed in from the plate edge`,
       });
     }
   }

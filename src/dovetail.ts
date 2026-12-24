@@ -1,6 +1,7 @@
 /**
  * The dovetail split joint, in plan: the strip of tabs along each seam's clear run,
- * the outline of a sub-plate that carries it, and the pin channels that lock it.
+ * the outline of a sub-plate that carries it, the ridges and grooves that snap it
+ * together, and the pin channels that lock it.
  *
  * Along a segment's run the seam is a strip of rounded dovetail tabs, `depth` across,
  * centred on the seam line: the low sub-plate's tab, then the high one's, by turns,
@@ -12,12 +13,20 @@
  *
  * The nominal seam is the line both sub-plates are cut back from by the clearance:
  * a uniform gap, twice it, along the whole seam. A tab's head corner ends `radius -
- * clearance` round, the socket it sits in `radius + clearance`.
+ * clearance` round, the socket it sits in `radius + clearance`. Pulled apart, the flanks
+ * meet once the sub-plates part by twice the clearance over the sine of the flank angle:
+ * a close fit brings that within the slack of the seam posts' bolts, so the tabs share the
+ * pull with them.
+ *
+ * A ridge along each tab's end, at mid-thickness, snaps into a groove in the end wall of
+ * its socket as the sub-plates press together. The ridges push the sub-plates apart, so
+ * they bear only once the flanks have met: each stands taller than the slack by the snap.
  *
  * Plan arithmetic and outlines only: the plate builder cuts them.
  */
 import type { Rect, Seam, SeamSegment } from './layout.js';
 import { Outline, type Point } from './outline.js';
+import type { PlateJoint } from './plate.js';
 
 export interface DovetailSpec {
   /** How far the tabs interlock across the seam. */
@@ -32,6 +41,24 @@ export interface DovetailSpec {
   readonly clearance: number;
   /** The pin's diameter; 0 for none. */
   readonly pinD: number;
+  /** Clearance round the pin, per side. */
+  readonly pinClearance: number;
+  /** How far a pair of pins lies either side of the seam line; 0 for one pin on it. */
+  readonly pinOffset: number;
+  /** How far the ridge on a tab's end must spring past its socket's wall, the flanks having met; 0 for no ridges. */
+  readonly snap: number;
+}
+
+/** A snap ridge on a tab's end, or the groove in the socket's end wall that takes one, in plate coordinates. */
+export interface SnapRun {
+  /** As the seam's: `x` runs along Y, `y` along X. */
+  readonly axis: 'x' | 'y';
+  /** The wall it stands on or is cut into, and the way it points across the seam. */
+  readonly at: number;
+  readonly toward: -1 | 1;
+  readonly from: number;
+  readonly to: number;
+  readonly kind: 'ridge' | 'groove';
 }
 
 /** A pin channel along a seam, in plate coordinates: the line it runs on and its extent along it. */
@@ -62,6 +89,11 @@ const turn = (spec: DovetailSpec) => Math.PI / 2 + rad(spec.angle);
 
 /** How far a rounded corner of radius `r` reaches back along each side it joins. */
 const tangentLength = (spec: DovetailSpec, r: number) => r * Math.tan(turn(spec) / 2);
+
+/** What a tab's two head corners leave of its head, a tab `width` wide on the seam line. Not positive: they would meet. */
+export function headFlat(spec: DovetailSpec, width: number): number {
+  return width + 2 * dovetailFlare(spec) - 2 * tangentLength(spec, spec.cornerRadius);
+}
 
 /**
  * The corner radius where the straight seam turns into the first and last flanks.
@@ -95,14 +127,48 @@ export function dovetailTabs(segment: SeamSegment, spec: DovetailSpec): Tabs {
   return { count, width: count > 0 ? length / count : 0, start: u0 };
 }
 
-/** How far each sub-plate's pin channel sits toward its neighbour: half the play across the seam, so they line up pulled taut. */
-export function pinShift(spec: DovetailSpec): number {
-  return spec.clearance / Math.sin(rad(spec.angle));
+/** How far the sub-plates part, from where they are drawn, before the flanks meet. */
+export function dovetailPlay(spec: DovetailSpec): number {
+  return (2 * spec.clearance) / Math.sin(rad(spec.angle));
+}
+
+/** How far a snap ridge stands off its tab's end, and its groove goes into the wall: the gap, the play and the snap. */
+export function snapHeight(spec: DovetailSpec): number {
+  return spec.snap > 0 ? 2 * spec.clearance + dovetailPlay(spec) + spec.snap : 0;
+}
+
+/** Half a snap ridge's thickness at its foot: its faces slope at 30° from the wall, to press in and to print. */
+export function snapHalfThickness(height: number): number {
+  return height * Math.sqrt(3);
 }
 
 /** The pin's hole: the pin and its clearance each side. */
 export function pinHoleD(spec: DovetailSpec): number {
-  return spec.pinD + 2 * spec.clearance;
+  return spec.pinD + 2 * spec.pinClearance;
+}
+
+/** The wall a pair of pins keeps beside its holes: two lines of a 0.4 mm nozzle. */
+const PIN_WALL = 0.8;
+
+/**
+ * How far apart a pair of pins can lie, as each one's distance from the seam line. Their
+ * holes keep a wall from the `holeD` cut round each seam post's bolt, `boltAt` from the
+ * line, and from the tabs' rounded corners: a hole that just touches where a flank turns
+ * into its corner is a cut the kernel can't close. 0, for one pin on the line, where a
+ * pair doesn't fit.
+ */
+export function widestPinOffset(spec: DovetailSpec, boltAt: number, holeD: number): number {
+  if (!(spec.pinD > 0)) return 0;
+  const r = pinHoleD(spec) / 2;
+  const straight = spec.depth / 2 - tangentLength(spec, spec.cornerRadius) * Math.cos(rad(spec.angle));
+  const offset = Math.min(boltAt - holeD / 2, straight) - PIN_WALL - r;
+  return offset >= r + PIN_WALL / 2 ? offset : 0;
+}
+
+/** Where the pins lie across the seam, from its line: a pair either side, one on it, or none. */
+export function pinOffsets(spec: DovetailSpec): readonly number[] {
+  if (!(spec.pinD > 0)) return [];
+  return spec.pinOffset > 0 ? [-spec.pinOffset, spec.pinOffset] : [0];
 }
 
 /** A corner of a path and the radius it is rounded to (0: left sharp). */
@@ -207,32 +273,82 @@ export function subPlateOutline(region: Rect, seams: readonly Seam[], spec: Dove
 }
 
 /**
- * The pin channels a sub-plate takes: one along each of its seam sides that reaches a
- * plate edge, for a pin to be pushed in from there. It runs edge to edge, or from the
+ * The pin channels a sub-plate takes: a pair along each of its seam sides that reaches a
+ * plate edge, for pins to be pushed in from there. They run edge to edge, or from the
  * edge to the end of the clear run before a crossing; a segment between two crossings
- * takes none. Each sits `pinShift` toward the neighbour, and runs `margin` past an edge.
+ * takes none. They lie either side of the seam line, between the seam posts' bolts: one
+ * pin on the line is a hinge's, where two hold the sub-plates from folding. Each runs
+ * `margin` past an edge.
  */
 export function pinChannels(region: Rect, seams: readonly Seam[], spec: DovetailSpec, margin: number): PinChannel[] {
-  if (!(spec.pinD > 0)) return [];
+  const offsets = pinOffsets(spec);
+  if (offsets.length === 0) return [];
   const side = sides(region, seams);
-  const shift = pinShift(spec);
   const channels: PinChannel[] = [];
-  // The region is the low side of the seams on its right and top, the high side of the others.
-  for (const [s, toward] of [
-    [side.bottom, -1],
-    [side.right, 1],
-    [side.top, 1],
-    [side.left, -1],
-  ] as const) {
+  for (const s of [side.bottom, side.right, side.top, side.left]) {
     if (!s) continue;
     const extent = pinExtent(s.segment, margin);
-    if (extent) channels.push({ axis: s.seam.axis, at: s.seam.at + toward * shift, from: extent[0], to: extent[1] });
+    if (!extent) continue;
+    for (const offset of offsets) channels.push({ axis: s.seam.axis, at: s.seam.at + offset, from: extent[0], to: extent[1] });
   }
   return channels;
 }
 
+/** How far a jointed sub-plate's outline and pin channels run past the plate edge, to cut it cleanly. */
+const JOINT_MARGIN = 1;
+
+/** The joint a sub-plate is cut to: its outline, pin channels and snaps, its seams' edges chamfered by `chamfer`. */
+export function dovetailJoint(region: Rect, seams: readonly Seam[], spec: DovetailSpec, chamfer: number): PlateJoint {
+  return {
+    outline: subPlateOutline(region, seams, spec, JOINT_MARGIN),
+    chamfer,
+    pins: pinChannels(region, seams, spec, JOINT_MARGIN),
+    pinHoleD: pinHoleD(spec),
+    snaps: snapRuns(region, seams, spec),
+    snapHeight: snapHeight(spec),
+  };
+}
+
 /**
- * Where a segment's pin runs along it: edge to edge, or from its edge to the end of
+ * The snap ridges and grooves a sub-plate takes: a ridge on each of its own tabs' ends and
+ * a groove for each of its neighbours'. A groove runs the end's flat length, between its
+ * rounded corners; a ridge stops its own height short of that at both ends, clear of them.
+ */
+export function snapRuns(region: Rect, seams: readonly Seam[], spec: DovetailSpec): SnapRun[] {
+  const height = snapHeight(spec);
+  if (!(height > 0)) return [];
+  const side = sides(region, seams);
+  const runs: SnapRun[] = [];
+  // The region is the low side of the seams on its right and top, the high side of the others.
+  for (const [s, low] of [
+    [side.bottom, false],
+    [side.right, true],
+    [side.top, true],
+    [side.left, false],
+  ] as const) {
+    if (!s) continue;
+    const { count, width, start } = dovetailTabs(s.segment, spec);
+    for (let i = 0; i < count; i++) {
+      // Even tabs are the low sub-plate's and point to the high side (see `segmentPath()`).
+      const toward = i % 2 === 0 ? 1 : -1;
+      const own = (i % 2 === 0) === low;
+      const middle = start + (i + 0.5) * width;
+      const half = headFlat(spec, width) / 2 - (own ? height : 0);
+      runs.push({
+        axis: s.seam.axis,
+        at: s.seam.at + toward * (spec.depth / 2 + (own ? -spec.clearance : spec.clearance)),
+        toward,
+        from: middle - half,
+        to: middle + half,
+        kind: own ? 'ridge' : 'groove',
+      });
+    }
+  }
+  return runs;
+}
+
+/**
+ * Where a segment's pins run along it: edge to edge, or from its edge to the end of
  * its clear run; carried `margin` past an edge. None between two crossings.
  */
 export function pinExtent(segment: SeamSegment, margin = 0): readonly [number, number] | undefined {

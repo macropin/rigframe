@@ -18,7 +18,7 @@
  * optional the same way.
  */
 import { isoNut, isoScrew, isoSizes, isoWasher } from './iso.js';
-import type { DovetailSpec } from './dovetail.js';
+import { snapHeight, widestPinOffset, type DovetailSpec } from './dovetail.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';
 import { check } from './params.js';
 import type { RidgeSpec } from './ridges.js';
@@ -254,8 +254,8 @@ export interface RigframeParams {
   /**
    * How sub-plates meet. `butt`: square, edge to edge. `dovetail`: between the post
    * pairs, a strip of rounded dovetail tabs through the full thickness, alternating
-   * sub-plate to sub-plate, that drop together from above; a pin along the seam
-   * locks them vertically.
+   * sub-plate to sub-plate, that press together from above; a pair of pins
+   * along the seam locks them vertically.
    */
   readonly splitJoint: SplitJoint;
   /** Dovetail: how far the tabs interlock across the seam. */
@@ -266,12 +266,30 @@ export interface RigframeParams {
   readonly dovetailAngle: number;
   /** Dovetail: the radius every corner of the tabs is rounded to, before the clearance. */
   readonly dovetailCornerRadius: number;
-  /** Dovetail: fit clearance per side, along the whole seam and round the pin. Default `baseTolerance`. */
-  readonly dovetailClearance?: number | undefined;
+  /**
+   * Dovetail: fit clearance per side, along the whole seam. A close fit, so the flanks meet within
+   * the slack of the seam posts' bolts (0 = line to line). This, `dovetailSnap` and
+   * `dovetailPinClearance` are to be calibrated to the printer: see docs/calibration.md.
+   */
+  readonly dovetailClearance: number;
   /** Dovetail: 45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in (0 = none). */
   readonly dovetailChamfer: number;
-  /** Dovetail: the pin's diameter, in a teardrop hole along the seam at mid-thickness (0 = no pin). */
+  /** Dovetail: the pins' diameter, each in a teardrop hole along the seam at mid-thickness (0 = no pins). */
   readonly dovetailPinD: number;
+  /** Dovetail: clearance round each pin, per side. Default half of `baseTolerance`. */
+  readonly dovetailPinClearance?: number | undefined;
+  /**
+   * Dovetail: how far the pair of pins lies either side of the seam line, to keep the seam from
+   * folding (0 = one pin, on the line). Default as far as the seam posts' bolts and the tabs'
+   * rounded corners leave room for, or 0 where a pair doesn't fit.
+   */
+  readonly dovetailPinOffset?: number | undefined;
+  /**
+   * Dovetail: a ridge along each tab's end snaps into a groove in its socket as the halves
+   * press together. How far the ridge must spring past the socket's wall, once the tabs have
+   * locked; the ridge is as much taller as the clearance needs (0 = no ridges).
+   */
+  readonly dovetailSnap: number;
 
   // --- Display -------------------------------------------------------------
   /** Vertical gap between parts in the exploded view. */
@@ -331,12 +349,14 @@ export const defaults: RigframeParams = {
   splitDepths: [],
   splitPostsJoined: true,
   splitJoint: 'butt',
-  dovetailDepth: 8,
-  dovetailNeckWidth: 10,
+  dovetailDepth: 16,
+  dovetailNeckWidth: 4,
   dovetailAngle: 20,
   dovetailCornerRadius: 2,
   dovetailChamfer: 0.5,
+  dovetailClearance: 0.0125,
   dovetailPinD: 1.75,
+  dovetailSnap: 0.4,
   explodeGap: 45,
 };
 
@@ -376,6 +396,8 @@ export interface Dims {
   readonly cornerColumnInset: number;
   /** The widest cut a column makes in a plate: the bolt hole, its counterbore, or the nut pocket across its corners. */
   readonly columnPlateHoleD: number;
+  /** How far a dovetail tab's snap ridge stands off its end, and the groove goes into its socket; 0 without. */
+  readonly snapHeight: number;
 }
 
 /** Feature switches derived from the parameters. */
@@ -408,6 +430,19 @@ export interface Flags {
   readonly hasSplits: boolean;
   /** The seams are dovetailed: there is a split, and `splitJoint` is `dovetail`. */
   readonly dovetailSeams: boolean;
+}
+
+/** The parameters that take a list. */
+export const listParams: readonly string[] = Object.entries(defaults).flatMap(([name, value]) => (Array.isArray(value) ? [name] : []));
+
+/** Refuses a list parameter given as anything else, as a config file or a script might. */
+export function checkLists(params: Partial<RigframeParams>): void {
+  for (const [name, value] of Object.entries(params)) {
+    check(
+      !listParams.includes(name) || Array.isArray(value),
+      `${name} must be a list, in square brackets, not ${JSON.stringify(value)}`,
+    );
+  }
 }
 
 /**
@@ -492,7 +527,7 @@ export function settle(params: RigframeParams): SettledParams {
   // A looked-up recess is deepened by what its bridging steps take, so what it holds seats flush.
   const steps = p.bridgeLayers * p.bridgeLayerHeight;
   const onBed = recessesOnBed(p);
-  return {
+  const settled = {
     ...p,
     postRebateClearance: p.postRebateClearance ?? p.baseTolerance,
     postHoleDiameter: p.postHoleDiameter ?? p.boltDiameter - screw!.pitch,
@@ -512,8 +547,20 @@ export function settle(params: RigframeParams): SettledParams {
     panelGrooveClearance: p.panelGrooveClearance ?? p.baseTolerance,
     panelLipSize: p.panelLipSize ?? p.panelGrooveDepth / 2,
     postThin: p.postThin ?? p.postSize - p.cornerInnerChamfer / 2,
-    dovetailClearance: p.dovetailClearance ?? p.baseTolerance,
+    dovetailPinClearance: p.dovetailPinClearance ?? p.baseTolerance / 2,
+    dovetailPinOffset: p.dovetailPinOffset ?? 0,
   };
+  if (p.dovetailPinOffset !== undefined) return settled;
+  return { ...settled, dovetailPinOffset: widestPinOffset(dovetailSpecOf(settled), p.postSize / 2, columnPlateHoleD(settled)) };
+}
+
+/** The widest cut a column makes in a plate: the bolt hole, its counterbore, or the nut pocket across its corners. */
+function columnPlateHoleD(p: SettledParams): number {
+  return Math.max(
+    p.boltDiameter + p.boltClearance,
+    p.boltCounterbore ? p.counterboreDiameter : 0,
+    p.postFastening === 'through' && p.nutPocket ? (p.nutAcrossFlats + p.boltClearance) / Math.cos(Math.PI / 6) : 0,
+  );
 }
 
 /** The switches the geometry reads, from settled parameters. */
@@ -572,11 +619,8 @@ export function dimsOf(p: SettledParams, f: Flags): Dims {
     cornerRound: p.plateCornerRadius,
     flushInset: p.postThin / 2,
     cornerColumnInset: p.postSize / 2 - p.cornerPostOutset,
-    columnPlateHoleD: Math.max(
-      boltHoleD,
-      p.boltCounterbore ? p.counterboreDiameter : 0,
-      f.throughMode && p.nutPocket ? nutPocketAf / Math.cos(Math.PI / 6) : 0,
-    ),
+    columnPlateHoleD: columnPlateHoleD(p),
+    snapHeight: f.dovetailSeams ? snapHeight(dovetailSpecOf(p)) : 0,
   };
 }
 
@@ -607,6 +651,9 @@ export function dovetailSpecOf(p: SettledParams): DovetailSpec {
     cornerRadius: p.dovetailCornerRadius,
     clearance: p.dovetailClearance,
     pinD: p.dovetailPinD,
+    pinClearance: p.dovetailPinClearance,
+    pinOffset: p.dovetailPinOffset,
+    snap: p.dovetailSnap,
   };
 }
 

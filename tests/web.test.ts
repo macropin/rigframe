@@ -11,7 +11,7 @@ import { describe, test } from 'node:test';
 
 import { DesignError, defaults, isoSizes, rigframe, settle, type RigframeParams } from '../src/index.js';
 import { fields, groups } from '../web/src/schema.js';
-import { buildParams, decode, encode, resolve, type Changes } from '../web/src/state.js';
+import { buildParams, decode, encode, formatNumber, resolve, type Changes } from '../web/src/state.js';
 
 describe('the form', () => {
   test('has one field for every parameter rigframe() takes', () => {
@@ -100,6 +100,12 @@ describe('the state', () => {
     assert.deepEqual(applied, {});
     assert.deepEqual(buildParams(applied), {});
     assert.equal(encode(applied), '');
+  });
+
+  test('the form shows a clearance in full, and drops a float\'s tail', () => {
+    assert.equal(formatNumber(0.0125), '0.0125');
+    assert.equal(formatNumber(0.1 + 0.2), '0.3');
+    assert.equal(formatNumber(12.345, 1), '12.3');
   });
 
   test('a link round-trips, every kind of field', () => {

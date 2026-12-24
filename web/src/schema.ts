@@ -40,8 +40,9 @@ export interface NumberField extends Base {
 }
 
 /**
- * An optional dimension: left unset, it takes the ISO figure, `baseTolerance`, half
- * `panelGrooveDepth`, or the depth the corner posts reach in.
+ * An optional dimension: left unset, it takes the ISO figure, `baseTolerance` or half of
+ * it, half `panelGrooveDepth`, the depth the corner posts reach in, or the room beside
+ * the seam posts' bolts.
  */
 export interface AutoField extends Base {
   readonly kind: 'auto';
@@ -49,7 +50,7 @@ export interface AutoField extends Base {
   readonly max: number;
   readonly step: number;
   /** Where an unset value comes from. */
-  readonly from: 'iso' | 'base' | 'groove' | 'corner';
+  readonly from: 'iso' | 'base' | 'halfBase' | 'groove' | 'corner' | 'bolts';
 }
 
 /** A feature switched on or off. */
@@ -657,26 +658,39 @@ export const groups: readonly Group[] = [
         name: 'splitJoint',
         label: 'Joint',
         options: choices(['butt', 'Butt'], ['dovetail', 'Dovetail']),
-        help: 'How sub-plates meet. Butt: square, edge to edge. Dovetail: between the post pairs, rounded dovetail tabs through the full thickness that drop together from above, locked by a pin along the seam.',
+        help: 'How sub-plates meet. Butt: square, edge to edge. Dovetail: between the post pairs, rounded dovetail tabs through the full thickness that press together from above, locked by a pair of pins along the seam.',
         applies: (c) => c.flags.hasSplits,
       },
       { kind: 'number', name: 'dovetailDepth', label: 'Tab depth', unit: 'mm', min: 1, max: 30, step: 0.5, help: 'How far the tabs interlock across the seam.', applies: dovetailed },
       { kind: 'number', name: 'dovetailNeckWidth', label: 'Neck width', unit: 'mm', min: 2, max: 60, step: 0.5, help: "A tab's width at its root, the narrowest; widened to fill the seam.", applies: dovetailed },
-      { kind: 'number', name: 'dovetailAngle', label: 'Flank angle', unit: '°', min: 5, max: 40, step: 1, help: 'The flank angle from the pull direction.', applies: dovetailed },
+      { kind: 'number', name: 'dovetailAngle', label: 'Flank angle', unit: '°', min: 5, max: 45, step: 1, help: 'The flank angle from the pull direction. The steeper it is, the less the halves part before the tabs lock, and the wider the tabs.', applies: dovetailed },
       { kind: 'number', name: 'dovetailCornerRadius', label: 'Corner radius', unit: 'mm', min: 0.5, max: 10, step: 0.1, help: "The radius every corner of the tabs is rounded to, before the clearance.", applies: dovetailed },
+      { kind: 'number', name: 'dovetailClearance', label: 'Clearance', unit: 'mm', min: 0, max: 1, step: 0.0025, help: "Fit clearance per side, along the whole seam: a close fit, so the tabs lock within the slack of the seam posts' bolts (0 = line to line). Calibrate this, the pin clearance and the snap to your printer before printing plates: see docs/calibration.md.", applies: dovetailed },
+      { kind: 'number', name: 'dovetailChamfer', label: 'Bed chamfer', unit: 'mm', min: 0, max: 1, step: 0.05, help: "45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in (0 = none).", applies: dovetailed },
+      { kind: 'number', name: 'dovetailPinD', label: 'Pin diameter', unit: 'mm', min: 0, max: 4, step: 0.05, help: 'The pins, each in a teardrop hole along the seam at mid-thickness (0 = no pins).', applies: dovetailed },
       {
         kind: 'auto',
-        name: 'dovetailClearance',
-        label: 'Clearance',
-        from: 'base',
+        name: 'dovetailPinClearance',
+        label: 'Pin clearance',
+        from: 'halfBase',
         min: 0,
         max: 1,
         step: 0.05,
-        help: 'Fit clearance per side, along the whole seam and round the pin.',
-        applies: dovetailed,
+        help: 'Clearance round each pin, per side.',
+        applies: (c) => dovetailed(c) && c.values.dovetailPinD > 0,
       },
-      { kind: 'number', name: 'dovetailChamfer', label: 'Bed chamfer', unit: 'mm', min: 0, max: 1, step: 0.05, help: "45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in (0 = none).", applies: dovetailed },
-      { kind: 'number', name: 'dovetailPinD', label: 'Pin diameter', unit: 'mm', min: 0, max: 4, step: 0.05, help: 'The pin, in a teardrop hole along the seam at mid-thickness (0 = no pin).', applies: dovetailed },
+      {
+        kind: 'auto',
+        name: 'dovetailPinOffset',
+        label: 'Pin offset',
+        from: 'bolts',
+        min: 0,
+        max: 20,
+        step: 0.1,
+        help: "How far the pair of pins lies either side of the seam line, to keep the seam from folding (0 = one pin, on the line).",
+        applies: (c) => dovetailed(c) && c.values.dovetailPinD > 0,
+      },
+      { kind: 'number', name: 'dovetailSnap', label: 'Snap', unit: 'mm', min: 0, max: 0.5, step: 0.01, help: "A ridge along each tab's end snaps into a groove in its socket as the halves press together: how far it must spring past the wall, once the tabs have locked (0 = no ridges).", applies: dovetailed },
     ],
   },
   {

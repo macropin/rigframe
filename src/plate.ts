@@ -13,10 +13,10 @@
  */
 import { chamfer, edgeFinder, getBounds, rotate, translate, unwrap, type Shape3D, type ValidSolid } from 'brepjs';
 
-import type { PinChannel } from './dovetail.js';
+import { snapHalfThickness, type PinChannel, type SnapRun } from './dovetail.js';
 import { platePocket, teardropHole, type Recess } from './fasteners.js';
 import type { Rect, Vec2 } from './layout.js';
-import { Outline } from './outline.js';
+import { Outline, type Point } from './outline.js';
 import type { Ridge } from './ridges.js';
 import { chamferedSlab, type SlabSpec } from './slab.js';
 import { boxBetween, common, cutTools, fuseSolids, prism, single } from './solid.js';
@@ -57,6 +57,10 @@ export interface PlateJoint {
   /** Pin channels along the seams, teardrops point up at mid-thickness. */
   readonly pins: readonly PinChannel[];
   readonly pinHoleD: number;
+  /** The snap ridges on the sub-plate's tabs and the grooves in its sockets, at mid-thickness. */
+  readonly snaps: readonly SnapRun[];
+  /** How far a snap ridge stands off its tab, and its groove goes in. */
+  readonly snapHeight: number;
 }
 
 export interface PlateSpec extends SlabSpec {
@@ -130,6 +134,7 @@ export function plateTools(spec: PlateSpec): Shape3D[] {
   for (const pin of j?.pins ?? []) {
     tools.push(teardropHole(j!.pinHoleD, pin.axis === 'x' ? 'y' : 'x', pin.at, t / 2, pin.from, pin.to));
   }
+  if (j) tools.push(...snapBars(j, 'groove', t));
   return tools;
 }
 
@@ -137,7 +142,7 @@ export function plate(spec: PlateSpec): ValidSolid {
   let blank = chamferedSlab(spec);
   const c = spec.clip;
   if (spec.joint) {
-    blank = single(common(blank, jointBlank(spec, spec.joint)));
+    blank = fuseSolids([common(blank, jointBlank(spec, spec.joint)), ...snapBars(spec.joint, 'ridge', spec.thickness)]);
   } else if (c) {
     const region = boxBetween(c[0], c[1], -EPS, c[2], c[3], spec.thickness + EPS);
     blank = single(common(blank, region));
@@ -164,17 +169,40 @@ function wedge({ rect: [x0, y0, x1, y1], falls: [fx, fy] }: Ridge, crest: number
   // The section, across the ridge and up.
   const [dir, lo, hi, from, to] = fx !== 0 ? [fx, x0, x1, y0, y1] : [fy, y0, y1, x0, x1];
   const [near, far] = dir > 0 ? [lo, hi] : [hi, lo];
+  const section: Point[] = [
+    [near, root],
+    [far, root],
+    [far, face],
+    [near + dir * crest, top],
+    [near, top],
+  ];
+  return bar(section, fx !== 0 ? 'y' : 'x', from, to);
+}
+
+/** The joint's snap ridges, or the cuts for its grooves: a wedge pointing out of the wall, rooted behind it. */
+function snapBars(j: PlateJoint, kind: SnapRun['kind'], t: number): ValidSolid[] {
+  const half = snapHalfThickness(j.snapHeight);
+  return j.snaps
+    .filter((run) => run.kind === kind)
+    .map(({ axis, at, toward, from, to }) => {
+      const behind = at - toward * j.snapHeight;
+      const section: Point[] = [
+        [behind, t / 2 - half],
+        [at, t / 2 - half],
+        [at + toward * j.snapHeight, t / 2],
+        [at, t / 2 + half],
+        [behind, t / 2 + half],
+      ];
+      return bar(section, axis === 'x' ? 'y' : 'x', from, to);
+    });
+}
+
+/** A bar of one section, given across it and up, running along X or Y from `from` to `to`. */
+function bar(section: readonly Point[], run: 'x' | 'y', from: number, to: number): ValidSolid {
   // Drawn across XY and extruded down -Z, then turned as `teardropHole` turns its own.
-  const u = (at: number) => (fx !== 0 ? at : -at);
-  const section = Outline.polygon([
-    [u(near), root],
-    [u(far), root],
-    [u(far), face],
-    [u(near + dir * crest), top],
-    [u(near), top],
-  ]);
-  const alongY = rotate(prism(section.drawing(), -to, to - from), 90, { axis: [1, 0, 0] });
-  return fx !== 0 ? alongY : rotate(alongY, -90, { axis: [0, 0, 1] });
+  const drawn = Outline.polygon(section.map(([across, up]) => [run === 'y' ? across : -across, up]));
+  const alongY = rotate(prism(drawn.drawing(), -to, to - from), 90, { axis: [1, 0, 0] });
+  return run === 'y' ? alongY : rotate(alongY, -90, { axis: [0, 0, 1] });
 }
 
 /**

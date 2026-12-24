@@ -25,6 +25,7 @@ import {
 } from 'brepjs';
 
 import {
+  checkLists,
   defaults,
   dimsOf,
   dovetailSpecOf,
@@ -39,7 +40,7 @@ import {
   type RigframeParams,
   type SettledParams,
 } from './config.js';
-import { pinChannels, pinHoleD, subPlateOutline } from './dovetail.js';
+import { dovetailJoint } from './dovetail.js';
 import { roundHole, type BoreSpec, type Recess } from './fasteners.js';
 import {
   centersInRect,
@@ -232,10 +233,9 @@ function sharedVolume(a: Shape3D, b: Shape3D): number {
  * the first problem) and returns the frame they build. Nothing is built until a
  * part is asked for.
  */
-/** How far a jointed sub-plate's outline and pin channels run past the plate edge, to cut it cleanly. */
-const JOINT_MARGIN = 1;
 
 export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
+  checkLists(params);
   const p = settle({ ...defaults, ...withBays(params) });
   const f = flagsOf(p);
   const d = dimsOf(p, f);
@@ -373,14 +373,7 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
       grooveDepth: p.panelGrooveDepth,
       groovesBothFaces: role === 'middle',
       clip: grid.length > 1 && !f.dovetailSeams ? region : undefined,
-      joint: f.dovetailSeams
-        ? {
-            outline: subPlateOutline(region, footprintSeams, dovetail, JOINT_MARGIN),
-            chamfer: p.dovetailChamfer,
-            pins: pinChannels(region, footprintSeams, dovetail, JOINT_MARGIN),
-            pinHoleD: pinHoleD(dovetail),
-          }
-        : undefined,
+      joint: f.dovetailSeams ? dovetailJoint(region, footprintSeams, dovetail, p.dovetailChamfer) : undefined,
       // The upper face seats the bases of the posts standing on it, the underside the
       // tops of the posts below it.
       rebates: f.hasRebate

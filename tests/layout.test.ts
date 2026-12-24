@@ -8,19 +8,23 @@ import { describe, test } from 'node:test';
 
 import {
   dovetailFlare,
+  dovetailPlay,
   dovetailTabs,
+  headFlat,
   junctionRadius,
   lipBoxes,
   minPostGap,
   pinChannels,
   pinExtent,
-  pinShift,
+  pinOffsets,
   placementBores,
   plateRegions,
   postCenters,
   postLayout,
   postPlacements,
   seams,
+  snapHeight,
+  snapRuns,
   splitXCoords,
   splitYCoords,
   subPlateOutline,
@@ -30,6 +34,8 @@ import {
   wallPanelRects,
   type DovetailSpec,
   type LayoutSpec,
+  pinHoleD,
+  widestPinOffset,
 } from '../src/index.js';
 
 const BASE = { width: 240, depth: 165, inset: 6, postSize: 22 } as const;
@@ -177,7 +183,7 @@ describe('dovetail seams', () => {
   const split: LayoutSpec = { width: 240, depth: 165, postSize: 20, postsAlongWidth: 1, splitWidths: [1] };
   const grid: LayoutSpec = { ...split, postsAlongDepth: 1, splitDepths: [1] };
   // The stock joint.
-  const dt: DovetailSpec = { depth: 8, neckWidth: 10, angle: 20, cornerRadius: 2, clearance: 0.2, pinD: 1.75 };
+  const dt: DovetailSpec = { depth: 16, neckWidth: 4, angle: 20, cornerRadius: 2, clearance: 0.0125, pinD: 1.75, pinClearance: 0.1, pinOffset: 3.4, snap: 0.25 };
   const near = (a: number, b: number, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} ≈ ${b}`);
   const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -211,12 +217,12 @@ describe('dovetail seams', () => {
     const segment = seams(split)[0]!.segments[0]!;
     const [u0, u1] = tabRun(segment, dt);
     const flare = dovetailFlare(dt);
-    near(flare, 4 * Math.tan(rad(20)));
+    near(flare, (dt.depth / 2) * Math.tan(rad(dt.angle)));
     // No head reaches under a post: the run is in from the clear run by the flare and the clearance.
-    near(u0, 20 + flare + 0.2);
-    near(u1, 145 - flare - 0.2);
+    near(u0, 20 + flare + dt.clearance);
+    near(u1, 145 - flare - dt.clearance);
     const tabs = dovetailTabs(segment, dt);
-    assert.equal(tabs.count, 8);
+    assert.equal(tabs.count, 12);
     near(tabs.start, u0);
     near(tabs.count * tabs.width, u1 - u0);
     assert.ok(tabs.width - 2 * flare >= dt.neckWidth, 'the root is at least the neck wide');
@@ -226,13 +232,23 @@ describe('dovetail seams', () => {
   });
 
   test('the corner where the strip meets the straight seam shares its half flank with a head corner', () => {
-    const halfFlank = 4 / Math.cos(rad(20));
-    const tangent = (r: number) => r * Math.tan((Math.PI / 2 + rad(20)) / 2);
-    const rj = junctionRadius(dt);
+    const shallow = { ...dt, depth: 8 };
+    const halfFlank = shallow.depth / 2 / Math.cos(rad(dt.angle));
+    const tangent = (r: number) => r * Math.tan((Math.PI / 2 + rad(dt.angle)) / 2);
+    const rj = junctionRadius(shallow);
     assert.ok(rj < dt.cornerRadius && rj > dt.clearance);
     near(tangent(dt.cornerRadius) + tangent(rj), halfFlank);
     // With room to spare, it takes the corner radius.
-    near(junctionRadius({ ...dt, depth: 20 }), dt.cornerRadius);
+    near(junctionRadius(dt), dt.cornerRadius);
+  });
+
+  test("a head's two corners leave a flat between them, until their radius takes it all", () => {
+    const head = 10 + 2 * dovetailFlare(dt);
+    const tangent = (r: number) => r * Math.tan((Math.PI / 2 + rad(dt.angle)) / 2);
+    near(headFlat(dt, 10), head - 2 * tangent(dt.cornerRadius));
+    const largest = head / 2 / tangent(1);
+    assert.ok(headFlat({ ...dt, cornerRadius: largest * 0.99 }, 10) > 0);
+    assert.ok(headFlat({ ...dt, cornerRadius: largest * 1.01 }, 10) < 0);
   });
 
   test('the sub-plates are the seam cut back by the clearance: put back, they tile the plate', () => {
@@ -254,19 +270,63 @@ describe('dovetail seams', () => {
     const bb = b!.bounds();
     for (const k of ['xMin', 'xMax', 'yMin', 'yMax'] as const) near(turned[k], bb[k], 1e-9);
     // Each reaches across the seam by half the tab depth, less the clearance.
-    near(a!.bounds().xMax, 120 + 4 - 0.2);
-    near(bb.xMin, 120 - 4 + 0.2);
+    near(a!.bounds().xMax, 120 + dt.depth / 2 - dt.clearance);
+    near(bb.xMin, 120 - dt.depth / 2 + dt.clearance);
   });
 
-  test('a pin channel runs edge to edge, each half toward its neighbour, to line up pulled taut', () => {
+  test('a pair of pin channels runs edge to edge either side of the seam line, the same in both halves', () => {
     const all = seams(split);
-    const [a, b] = plateRegions(split).map((r) => pinChannels(r, all, dt, 1));
-    // Pulled apart, the flanks meet once each side has moved the clearance along their normal.
-    const shift = pinShift(dt);
-    near(shift * Math.sin(rad(20)), dt.clearance);
-    assert.deepEqual(a, [{ axis: 'x', at: 120 + shift, from: -1, to: 166 }]);
-    assert.deepEqual(b, [{ axis: 'x', at: 120 - shift, from: -1, to: 166 }]);
+    const channels = plateRegions(split).map((r) => pinChannels(r, all, dt, 1));
+    for (const half of channels) {
+      assert.deepEqual(half, [120 - dt.pinOffset, 120 + dt.pinOffset].map((at) => ({ axis: 'x', at, from: -1, to: 166 })));
+    }
+    // One, on the line, without an offset.
+    assert.deepEqual(pinOffsets({ ...dt, pinOffset: 0 }), [0]);
     assert.deepEqual(pinChannels(plateRegions(split)[0]!, all, { ...dt, pinD: 0 }, 1), []);
+  });
+
+  test('a pair of pins lies as far apart as the bolts and the straight flanks allow', () => {
+    const r = pinHoleD(dt) / 2;
+    // A wall clear of the cut round each bolt.
+    near(widestPinOffset(dt, 10, 9.5) + r + 0.8, 10 - 9.5 / 2);
+    // With the bolts far off, a wall clear of the flanks' corners: a sharper corner leaves more room.
+    const far = widestPinOffset(dt, 50, 9.5);
+    const turn = (Math.PI / 2 + rad(dt.angle)) / 2;
+    near(far + r + 0.8, dt.depth / 2 - dt.cornerRadius * Math.tan(turn) * Math.cos(rad(dt.angle)));
+    assert.equal(widestPinOffset(dt, 60, 9.5), far);
+    assert.ok(widestPinOffset({ ...dt, cornerRadius: 1 }, 50, 9.5) > far);
+    // One pin on the line where a pair has no room, and none without a pin.
+    assert.equal(widestPinOffset(dt, 7, 9.5), 0);
+    assert.equal(widestPinOffset({ ...dt, pinD: 0 }, 10, 9.5), 0);
+  });
+
+  test('a snap ridge stands taller than the gap and the play, by the snap', () => {
+    near(dovetailPlay(dt) * Math.sin(rad(dt.angle)), 2 * dt.clearance);
+    near(snapHeight(dt), 2 * dt.clearance + dovetailPlay(dt) + dt.snap);
+    // A line-to-line fit leaves only the snap; without one there is no ridge.
+    near(snapHeight({ ...dt, clearance: 0 }), dt.snap);
+    assert.equal(snapHeight({ ...dt, snap: 0 }), 0);
+    assert.deepEqual(snapRuns(plateRegions(split)[0]!, seams(split), { ...dt, snap: 0 }), []);
+  });
+
+  test("every tab's end has a ridge, facing a groove in its neighbour", () => {
+    const all = seams(split);
+    const [low, high] = plateRegions(split).map((r) => snapRuns(r, all, dt));
+    const { count } = dovetailTabs(all[0]!.segments[0]!, dt);
+    for (const half of [low!, high!]) {
+      assert.equal(half.length, count);
+      assert.equal(half.filter((run) => run.kind === 'ridge').length, count / 2);
+    }
+    low!.forEach((run, i) => {
+      const mate = high![i]!;
+      assert.notEqual(run.kind, mate.kind);
+      assert.equal(run.toward, mate.toward);
+      const [ridge, groove] = run.kind === 'ridge' ? [run, mate] : [mate, run];
+      // Across the gap, pointing into the neighbour, and clear of the groove's ends.
+      near((groove.at - ridge.at) * ridge.toward, 2 * dt.clearance);
+      near(ridge.from - groove.from, snapHeight(dt));
+      near(groove.to - ridge.to, snapHeight(dt));
+    });
   });
 
   test('a pin runs in from the plate edge and stops short of a crossing; none between two', () => {

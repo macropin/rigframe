@@ -203,21 +203,42 @@ butt seam is then tied by nothing.
 `splitJoint: 'dovetail'` interlocks the sub-plates. Between the post pairs, each seam becomes a
 strip of dovetail tabs `dovetailDepth` across, the full plate thickness, alternating from one
 sub-plate to the other. Every wall is vertical, so the plates print flat with no support, and the
-halves drop together from above. The flanks lean at `dovetailAngle`, so the tabs lock against being
-pulled apart. Every corner is rounded tangent to its neighbours (`dovetailCornerRadius`), with no
-kink to concentrate stress: the sockets are larger by the clearance and the heads smaller, for a
-gap of twice `dovetailClearance` all along the seam. The tabs are widened from `dovetailNeckWidth`
-to fill the seam, an even count of them, so the two halves of a centred split are still one part
-turned round. The top plate's tabs run in the other order from the bottom's turned over, so its
-halves are listed as their own part; where the plates are otherwise alike, a second bottom pair,
-joined and turned over, serves as the top. Under the posts the seam stays a straight butt joint.
+halves press together from above. The flanks lean at `dovetailAngle`, so the tabs lock against being
+pulled apart, once the halves have parted by `2 × dovetailClearance / sin(dovetailAngle)`. A close
+fit keeps that within the slack of the seam posts' bolts, so the tabs share the pull with them.
+Every corner is rounded tangent to its neighbours (`dovetailCornerRadius`), with no kink to
+concentrate stress: the sockets are larger by the clearance and the heads smaller, for a gap of
+twice `dovetailClearance` all along the seam. The tabs are widened from `dovetailNeckWidth` to fill
+the seam, an even count of them, so the two halves of a centred split are still one part turned
+round. The top plate's tabs run in the other order from the bottom's turned over, so its halves are
+listed as their own part; where the plates are otherwise alike, a second bottom pair, joined and
+turned over, serves as the top. Under the posts the seam stays a straight butt joint.
 
-A pin of `dovetailPinD` filament or rod locks the halves vertically. It runs along the seam at
-mid-thickness, through every tab, pushed in from the plate edge, in a teardrop hole that prints
-point up. Each half's hole sits toward the other by half the joint's play, so the holes line up
-with the joint pulled taut. Where seams cross, each pin stops short of the crossing's posts, and a
-seam between two crossings takes none. `dovetailChamfer` breaks the seam's edges on both faces,
-against the first layers' spread on the bed and as a lead-in on top.
+That close, the fit depends on the printer and the filament: [calibrate it](calibration.md) before
+printing plates. `make calibrate` writes the ladders to do it with, short lengths of the frame's own
+seam at a run of values.
+
+A small ridge along each tab's end, at mid-thickness, snaps into a groove in the end wall of its
+socket and keeps the halves from lifting apart. It leaves them the clearance to shift in, so it is
+the bolts and the pins that hold them level. `dovetailSnap` is the interference: how far each ridge
+must spring past the wall on its way in. The ridges push the halves apart, so they bear only once
+the tabs have locked, and stand that much taller. Start at one end of the seam and work along it. A
+seam that prints looser than it is drawn loses the snap quickly, as the halves can part further.
+`dovetailSnap: 0` leaves the ends plain, and the halves drop together.
+
+A pair of pins, `dovetailPinD` filament or rod, locks the halves vertically. They run along the seam
+at mid-thickness, through every tab, pushed in from the plate edge, in teardrop holes that print
+point up. One pin on the seam line would be a hinge's: the pair lies `dovetailPinOffset` either side
+of it, so to fold, the seam has to push one pin up and the other down. Unset, they lie as far apart
+as the seam posts' bolts and the tabs' rounded corners leave room for, with a wall left beside each
+hole; where a pair doesn't fit, one pin runs on the line. `dovetailPinClearance` is the room round
+each pin; above `dovetailClearance / sin(dovetailAngle)`, the flanks meet before the pins are
+pinched. Where seams cross, the pins stop short of the crossing's posts, and a seam between two
+crossings takes none. `dovetailChamfer` breaks the seam's edges on both faces, against the first
+layers' spread on the bed and as a lead-in on top.
+
+The pins resist folding only once their clearance is taken up, and they are thinner than the plate:
+between its posts, a loaded seam still bends more than a plate in one piece.
 
 ![A dovetailed split plate going together: the high sub-plate held above the low one, its tabs over their sockets](../media/split-dovetail.png)
 

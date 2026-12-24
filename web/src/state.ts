@@ -108,6 +108,9 @@ export function buildParams(applied: Changes): Partial<RigframeParams> {
 // ---------------------------------------------------------------------------
 
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
+
+/** A number as the form shows it: enough places for the finest clearance. */
+export const formatNumber = (v: number, places = 4) => String(Math.round(v * 10 ** places) / 10 ** places);
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 function format(value: Value): string {

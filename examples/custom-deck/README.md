@@ -26,7 +26,7 @@ The build is in [`deck.ts`](deck.ts).
 Sized to the case floor, and the deck to its rim, so the posts' columns land inset from the deck's
 edge. Both plates are wider than a print bed, so every plate splits across the width
 (`splitWidths: [1]`). The halves meet in a dovetail seam (`splitJoint: 'dovetail'`), its tabs
-dropping together from above and a pin along the seam locking them, and the doubled mid-span post
+snapping together from above and a pair of pins along the seam locking them, and the doubled mid-span post
 is joined back into one part spanning the seam (`splitPostsJoined: true`). The columns are pass-through and
 inverted (`throughBoltInverted: true`): every bolt drops in from the deck, its nut in the bottom
 plate. Every post end is rebated into its plate.
@@ -51,11 +51,11 @@ The deck prints **face down**, so the bed finishes the operating surface. Its re
 so both take the bridging steps (`bridgeLayers`), with one layer scheme for the whole part. The
 ear counterbores are the library's own `platePocket`.
 
-The seam's pin runs along it at mid-thickness in a teardrop hole, which `plate` points at z = t, up
-as the stock plates print. Face down, that point would hang under the hole, so the deck takes its
+The seam's pins run along it at mid-thickness in teardrop holes, which `plate` points at z = t, up
+as the stock plates print. Face down, that point would hang under each hole, so the deck takes its
 joint without the pin channels and cuts its own: `teardropHole` mirrored through mid-thickness to
-point at z = 0. The channels run the deck's full depth, so its pin is longer than the bottom plate's:
-pushed in from the deck's front edge, it runs to the back.
+point at z = 0. The channels run the deck's full depth, so its pins are longer than the bottom plate's:
+pushed in from the deck's front edge, they run to the back.
 
 ## Keeping clear of the frame
 

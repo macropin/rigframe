@@ -9,8 +9,8 @@ import { DECK, DECK_OFFSET, deckPlate, frame } from './deck.js';
 
 const [ox, oy] = DECK_OFFSET;
 const seam = frame.regions[0]![2];
-// Its dovetail tabs reach across the seam line by half their depth, less the clearance.
-const tabs = frame.params.dovetailDepth / 2 - frame.params.dovetailClearance;
+// Its dovetail tabs reach across the seam line by half their depth, less the clearance, and their snap ridges.
+const tabs = frame.params.dovetailDepth / 2 - frame.params.dovetailClearance + frame.dims.snapHeight;
 
 export const expected = {
   bounds: { xMin: -ox, xMax: seam + tabs, yMin: -oy, yMax: DECK.depth - oy, zMin: 0, zMax: frame.params.plateThickness },

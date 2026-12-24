@@ -72,11 +72,12 @@ describe('bill of materials', () => {
     // Left a pair, each doubled post is two; the columns, bolts and sub-plates stay.
     ['split pairs', { ...SPLIT, splitPostsJoined: false }, { plate: 4, post: 8, bolt: 16 }],
     ['grid split pairs', { ...GRID, splitPostsJoined: false }, { plate: 8, post: 16 }],
-    // A pin along the seam in each plate.
-    ['dovetail split', { ...SPLIT, splitJoint: 'dovetail' }, { plate: 4, post: 6, bolt: 16, pin: 2 }],
-    ['dovetail split levels', { ...SPLIT, splitJoint: 'dovetail', levels: 2, postFastening: 'through' }, { plate: 6, pin: 3 }],
-    // One in from each plate edge, stopping short of the crossing.
-    ['dovetail grid', { ...GRID, splitJoint: 'dovetail' }, { plate: 8, post: 12, pin: 8 }],
+    // A pair of pins along the seam in each plate, or one on its line.
+    ['dovetail split', { ...SPLIT, splitJoint: 'dovetail' }, { plate: 4, post: 6, bolt: 16, pin: 4 }],
+    ['dovetail split, one pin', { ...SPLIT, splitJoint: 'dovetail', dovetailPinOffset: 0 }, { plate: 4, pin: 2 }],
+    ['dovetail split levels', { ...SPLIT, splitJoint: 'dovetail', levels: 2, postFastening: 'through' }, { plate: 6, pin: 6 }],
+    // A pair in from each plate edge, stopping short of the crossing.
+    ['dovetail grid', { ...GRID, splitJoint: 'dovetail' }, { plate: 8, post: 12, pin: 16 }],
     ['dovetail without pins', { ...SPLIT, splitJoint: 'dovetail', dovetailPinD: 0 }, { plate: 4, pin: 0 }],
   ];
   for (const [name, params, expected] of cases) {
@@ -117,7 +118,7 @@ describe('bill of materials', () => {
 
   test('a pin runs the plate edge to edge', () => {
     const [row] = bom(rigframe({ ...SPLIT, splitJoint: 'dovetail' })).filter((r) => r.part === 'pin');
-    assert.match(row!.note, /^1\.75 mm filament or rod, 165 mm long/);
+    assert.match(row!.note, /^1\.75 mm filament or rod, 165 mm long, in pairs along/);
   });
 
   test('a through rod spans the stack from its head seat', () => {
@@ -367,12 +368,46 @@ describe('the rigframe command', () => {
     assert.match(out, /4 +rod/);
   });
 
+  test('a list is read with or without its brackets', () => {
+    const split = (value: string) => run('params', '--set', 'postsAlongWidth=3', '--set', `splitWidths=${value}`);
+    assert.deepEqual(JSON.parse(split('1')).splitWidths, [1]);
+    assert.deepEqual(JSON.parse(split('1,3')).splitWidths, [1, 3]);
+    assert.deepEqual(JSON.parse(split('[1, 3]')).splitWidths, [1, 3]);
+    assert.deepEqual(JSON.parse(split('')).splitWidths, []);
+    const bays = JSON.parse(run('params', '--set', 'postFastening=through', '--set', 'bayHeights=80,62.5'));
+    assert.deepEqual(bays.bayHeights, [80, 62.5]);
+    assert.equal(bays.levels, 2);
+  });
+
+  test("a list that isn't one is reported, not thrown", () => {
+    assert.throws(() => run('params', '--set', 'splitWidths=middle'), (error: { status: number; stderr: string }) => {
+      assert.equal(error.status, 1);
+      assert.match(error.stderr, /^rigframe: splitWidths must be a list, in square brackets, not "middle"\n$/);
+      return true;
+    });
+  });
+
   test('a design error is reported, not thrown', () => {
     assert.throws(() => run('bom', '--set', 'levels=2'), (error: { status: number; stderr: string }) => {
       assert.equal(error.status, 1);
       assert.match(error.stderr, /multiple levels require postFastening "through"/);
       return true;
     });
+  });
+
+  test('calibrate writes each ladder, and says what its marks stand for', () => {
+    const out = mkdtempSync(join(tmpdir(), 'rigframe-calibrate-'));
+    try {
+      const said = run('calibrate', '--set', 'dovetailClearance=0.05', '--format', 'stl', '--out', out);
+      assert.deepEqual(readdirSync(out).sort(), ['ladder-clearance.stl', 'ladder-pin.stl', 'ladder-snap.stl']);
+      assert.match(said, /ladder-clearance: dovetailClearance, loosest first\n +1 dot +0\.2\n/);
+      assert.match(said, /3 dots +0\.05 +\(as set\)/);
+      assert.match(said, /ladder-snap: dovetailSnap/);
+      assert.match(said, /ladder-pin: dovetailPinClearance/);
+      assert.match(run('calibrate', '--set', 'dovetailClearance=0.2', '--format', 'none', '--out', out), /5 squares 0\.5 +left off: dovetailSnap/);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 
   test('export writes each part as STEP and STL, with a manifest', () => {

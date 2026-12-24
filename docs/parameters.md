@@ -130,19 +130,26 @@ The ISO tables cover M1.6 to M24 ([`src/iso.ts`](../src/iso.ts)). Any other size
 
 ## Plate splits
 
+The dovetail is a press fit, so its three fits, `dovetailClearance`, `dovetailSnap` and
+`dovetailPinClearance`, depend on the printer and the filament: [calibrate them](calibration.md)
+before printing plates.
+
 | Parameter | Default | Meaning |
 | --- | --- | --- |
 | `splitWidths` | `[]` | Split every plate at these width-edge posts (1-based), cutting across X. Each split doubles its post's column, one under each sub-plate (see `splitPostsJoined`). |
 | `splitDepths` | `[]` | As `splitWidths`, at the depth-edge posts, cutting across Y. |
 | `splitPostsJoined` | `true` | Join each doubled pair into one post spanning both columns, which ties the sub-plates together across a butt seam. `false`: a touching pair, one post under each sub-plate. |
-| `splitJoint` | `'butt'` | How sub-plates meet. `'butt'`: square, edge to edge. `'dovetail'`: between the post pairs, a strip of rounded dovetail tabs through the full thickness, alternating sub-plate to sub-plate, that drop together from above; a pin along the seam locks them vertically. See [Split plates](features.md#split-plates). |
-| `dovetailDepth` | `8` | How far the tabs interlock across the seam. |
-| `dovetailNeckWidth` | `10` | A tab's width at its root, the narrowest. The tabs are widened to fill the seam's run between its posts. |
-| `dovetailAngle` | `20` | The flank angle from the pull direction, in degrees. |
+| `splitJoint` | `'butt'` | How sub-plates meet. `'butt'`: square, edge to edge. `'dovetail'`: between the post pairs, a strip of rounded dovetail tabs through the full thickness, alternating sub-plate to sub-plate, that press together from above; a pair of pins along the seam locks them vertically. See [Split plates](features.md#split-plates). |
+| `dovetailDepth` | `16` | How far the tabs interlock across the seam. |
+| `dovetailNeckWidth` | `4` | A tab's width at its root, the narrowest. The tabs are widened to fill the seam's run between its posts. |
+| `dovetailAngle` | `20` | The flank angle from the pull direction, in degrees, 45 at most. The steeper it is, the less the halves part before the tabs lock, and the wider the tabs. |
 | `dovetailCornerRadius` | `2` | The radius every corner of the tabs is rounded to, before the clearance: a tab's head ends up smaller by `dovetailClearance`, its socket larger. |
-| `dovetailClearance` | *base* | Fit clearance per side, along the whole seam and round the pin. |
+| `dovetailClearance` | `0.0125` | Fit clearance per side, along the whole seam. A close fit, so the tabs lock within the slack of the seam posts' bolts. 0 is line to line. [Calibrate it](calibration.md). |
 | `dovetailChamfer` | `0.5` | 45° chamfer on the seam's edges on both faces: on the bed face against the first layers' spread, on the top a lead-in. Both, so a joined pair serves either way up. 0 for none. |
-| `dovetailPinD` | `1.75` | The pin's diameter: filament or rod, in a teardrop hole along the seam at mid-thickness, pushed in from the plate edge. 0 for no pin. |
+| `dovetailPinD` | `1.75` | The pins' diameter: filament or rod, each in a teardrop hole along the seam at mid-thickness, pushed in from the plate edge. 0 for no pins. |
+| `dovetailPinClearance` | *half of `baseTolerance`* | Clearance round each pin, per side. The closer it is, the sooner the pins stop the seam folding. [Calibrate it](calibration.md). |
+| `dovetailPinOffset` | *beside the bolts* | How far the pair of pins lies either side of the seam line, to keep the seam from folding. Unset, as far as the seam posts' bolts and the tabs' rounded corners leave room for, or 0 where a pair doesn't fit. 0 for one pin, on the line. |
+| `dovetailSnap` | `0.4` | A ridge along each tab's end snaps into a groove in its socket as the halves press together. This is how far the ridge must spring past the socket's wall, once the tabs have locked; the ridge is as much taller as `dovetailClearance` needs. The force to press the halves together rises with it. 0 for no ridges. [Calibrate it](calibration.md). |
 
 ## Display
 

@@ -165,7 +165,12 @@ npx rigframe export --config frame.json --out export
 ```
 
 `--config` reads parameters from a JSON file; each `--set` overrides one, its value read as JSON
-where it parses (`--set 'splitWidths=[1]'`).
+where it parses. A list can leave its brackets off (`--set splitWidths=1,2`).
+
+`rigframe calibrate` takes the same, and writes the ladders to [calibrate the
+dovetail](calibration.md) with. `ladders(params)` builds them, each a run of `rungs` with their
+`value`, `marks` and two `halves`, and the rungs left off as `omitted`; `ladderParts(ladder)` lays
+one out on the bed.
 
 ## Custom parts
 

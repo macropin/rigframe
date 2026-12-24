@@ -11,7 +11,7 @@
  * ear holes for each device face, and a vent grid behind each.
  *
  * Both plates are wider than a print bed, so they split across the width. The halves
- * meet in a dovetail seam, locked by a pin along it, and the mid-span posts the split
+ * meet in a dovetail seam, locked by a pair of pins along it, and the mid-span posts the split
  * doubles are joined back into one part spanning the seam. The pass-through columns
  * are inverted — every bolt drops in from the deck — and every post end is rebated
  * into its plate.
@@ -93,10 +93,10 @@ export const FACE = {
   earCboreDepth: 3.0 + 0.6,
 };
 
-/** The two device faces, side by side, in frame coordinates: one in the middle of each sub-plate. */
+/** The two device faces, side by side, in frame coordinates: one in the middle of each half of the deck. */
 export const FACES: readonly Vec2[] = [
-  [p.boxWidth / 4, 70],
-  [(3 * p.boxWidth) / 4, 70],
+  [(p.boxWidth - DECK.width / 2) / 2, 70],
+  [(p.boxWidth + DECK.width / 2) / 2, 70],
 ];
 
 /** A vent grid behind each face: round holes on a square pitch. */
@@ -132,8 +132,8 @@ function checkCutouts(): void {
   const column = frame.dims.columnPlateHoleD / 2 + MARGIN;
   const [seam] = frame.regions.length > 1 ? [frame.regions[0]![2]] : [];
   // The dovetail tabs span dovetailDepth across the seam line, centred on it, and each
-  // sub-plate is cut back from them by the clearance.
-  const joint = frame.flags.dovetailSeams ? p.dovetailDepth / 2 + p.dovetailClearance : 0;
+  // sub-plate is cut back from them by the clearance, and deeper by the snap grooves.
+  const joint = frame.flags.dovetailSeams ? p.dovetailDepth / 2 + p.dovetailClearance + frame.dims.snapHeight : 0;
   for (const at of FACES) {
     const r = faceRect(at);
     const vents = ventHoles(at);

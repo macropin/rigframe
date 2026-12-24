@@ -21,6 +21,7 @@ make build       # compile src/ into dist/, as published
 make render      # the previews into media/
 make bom         # the bill of materials (SET="key=value ...", CONFIG=frame.json)
 make export      # every printable part as STEP + STL into out/export
+make calibrate   # the dovetail's calibration ladders into out/calibration
 make examples    # build, then verify the examples against dist/
 make preview MODEL=plate   # live viewer, re-evaluating on save
 make web         # the configurator, served locally, reloading on save
@@ -35,7 +36,7 @@ Model targets act on every model, or on one with `MODEL=<name>`.
 | Path | Contents |
 | --- | --- |
 | `src/` | The library, one file per concern: see [Source](#source) |
-| `src/cli.ts` | The `rigframe` command (`bom`, `export`, `params`) |
+| `src/cli.ts` | The `rigframe` command (`bom`, `export`, `calibrate`, `params`) |
 | `models/` | The stock parts and showcase views, as `.brep.ts` modules with `expected` blocks |
 | `tests/` | The test layers and the golden baselines |
 | `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs` |
@@ -70,6 +71,7 @@ One file per concern. The first eight are arithmetic and need no kernel.
 | `fasteners.ts` | `platePocket()`, `bridgedRecess()`, `postPocket()`, `teardropHole()` |
 | `plate.ts`, `post.ts`, `panel.ts` | The part builders, each from its specification |
 | `frame.ts` | `rigframe(params)`: the frame's layout, parts, placement, assembly and checks |
+| `ladder.ts` | The ladders the dovetail is [calibrated](calibration.md) with |
 | `congruent.ts` | Whether two parts are one part to print, mirror images apart |
 | `bom.ts` | The bill of materials, and the printable parts |
 | `cli.ts` | The `rigframe` command |
@@ -84,7 +86,7 @@ One file per concern. The first eight are arithmetic and need no kernel.
 | render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
-| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pin, a plate of another footprint, and the frame-wide checks |
+| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders, a plate of another footprint, and the frame-wide checks |
 | tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end |
 | web | `tests/web.test.ts` | The configurator's form has a field for every parameter, at the library's default and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
 
@@ -171,6 +173,8 @@ slicer.
 - **Clearances allow for the process.** Every fit takes a clearance, from `baseTolerance` unless
   set. The first layers spread on the bed, so an edge on the bed face that meets another part is
   chamfered or set back.
+- **Calibrate a press fit.** One closer than a printer can be trusted to hold has a ladder to
+  [calibrate it](calibration.md) with, cut from the part's own geometry (`ladders()`).
 - **Split rather than support.** A part that can't print in one orientation, or is too big for the
   bed, is split into parts that each print flat, joined by fasteners or adhesive.
 

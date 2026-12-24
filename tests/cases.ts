@@ -5,7 +5,7 @@
  */
 import { compound, type Shape3D } from 'brepjs';
 
-import { rigframe, type RigframeParams } from '../src/index.js';
+import { ladderParts, ladders, rigframe, type RigframeParams } from '../src/index.js';
 
 export type CasePart =
   | 'plate'
@@ -15,6 +15,7 @@ export type CasePart =
   | 'thin_post'
   | 'joined_post'
   | 'panel'
+  | 'ladder'
   | 'assembled'
   | 'exploded';
 
@@ -22,7 +23,7 @@ export interface RenderCase {
   readonly name: string;
   readonly part: CasePart;
   readonly params: Partial<RigframeParams>;
-  /** The sub-plate a plate part builds. */
+  /** The sub-plate a plate part builds, or which ladder. */
   readonly index?: number;
 }
 
@@ -207,7 +208,16 @@ export const renderCases: readonly RenderCase[] = [
   c('dovetail_grid_plate', 'plate', DOVE_GRID, 0),
   c('dovetail_grid_assembled', 'assembled', DOVE_GRID),
   c('dovetail_rebated_middle_plate', 'middle_plate', { ...DOVE, levels: 2, postFastening: 'through', postRebate: 'both' }, 0),
-  c('dovetail_plain_plate', 'plate', { ...DOVE, dovetailPinD: 0, dovetailChamfer: 0 }, 0),
+  c('dovetail_plain_plate', 'plate', { ...DOVE, dovetailPinD: 0, dovetailChamfer: 0, dovetailSnap: 0 }, 0),
+  c('dovetail_no_snap_plate', 'plate', { ...DOVE, dovetailSnap: 0 }, 0),
+  c('dovetail_one_pin_plate', 'plate', { ...DOVE, dovetailPinOffset: 0 }, 0),
+  // The ladders its fit is calibrated with, and one for another plate and tab shape.
+  c('ladder_clearance', 'ladder', {}, 0),
+  c('ladder_snap', 'ladder', {}, 1),
+  c('ladder_pin', 'ladder', {}, 2),
+  c('ladder_pin_thick', 'ladder', { plateThickness: 10, dovetailPinD: 3, dovetailNeckWidth: 6 }, 2),
+  // Short, wide tabs with steep flanks in a looser fit, the pin's clearance its own.
+  c('dovetail_steep_plate', 'plate', { ...DOVE, dovetailDepth: 8, dovetailNeckWidth: 8, dovetailAngle: 45, dovetailCornerRadius: 1.5, dovetailClearance: 0.1, dovetailPinClearance: 0.3 }, 0),
   // Over the default thin posts.
   c('dovetail_thin_assembled', 'assembled', { ...DOVE, ...thin }),
   c('dovetail_grid_thin_assembled', 'assembled', { ...DOVE_GRID, ...thin }),
@@ -267,6 +277,8 @@ export function buildCase(rc: RenderCase): Shape3D {
       if (!first) throw new Error('the config has no panel');
       return rest.length === 0 ? first.shape : compound([first, ...rest].map((p) => p.shape));
     }
+    case 'ladder':
+      return compound(ladderParts(ladders(rc.params)[rc.index ?? 0]!).map((p) => p.shape));
     case 'assembled':
       return frame.assemblyShape(0);
     case 'exploded':

@@ -33,7 +33,7 @@ for (const rc of renderCases) {
     // smoke
     assert.ok(allValid(shape), 'every body is a valid solid');
     assert.ok(m.volume > 0, 'positive volume');
-    if (rc.part !== 'assembled' && rc.part !== 'exploded') assert.equal(m.solids, 1, 'a part is one solid');
+    if (rc.part !== 'assembled' && rc.part !== 'exploded' && rc.part !== 'ladder') assert.equal(m.solids, 1, 'a part is one solid');
 
     // golden
     const file = new URL(`${rc.name}.json`, GOLDEN);
