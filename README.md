@@ -92,6 +92,8 @@ renders.
   doubled into a touching pair, the seam butted or dovetailed.
 - **Calibration ladders** for the dovetail's press fit, cut from your frame's own seam:
   [calibrate it](docs/calibration.md) before printing plates.
+- **A calibration frame**: a frame in miniature, at the default fits, to
+  [try them all](docs/calibration.md#the-calibration-frame) before a full-size one.
 - **Bridging** of the unsupported roof of every recess that prints facing the bed.
 - **Wall panels** seated in full grooves in the posts and plates, sized from the groove, optionally
   flush with the edge, or locked into the posts by a lip at each end.
@@ -160,7 +162,7 @@ The test suite runs in layers — render, validate, layout, fit, tooling and web
 | Path | Contents |
 | --- | --- |
 | `src/` | The library |
-| `models/` | The stock parts and showcase views, for the `brep` CLI |
+| `models/` | The stock parts, the calibration frame and showcase views, for the `brep` CLI |
 | `tests/` | The test suite and its baselines |
 | `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts) and a [custom deck](examples/custom-deck/) |
 | `web/` | The [configurator](#configurator) |
@@ -171,7 +173,7 @@ The test suite runs in layers — render, validate, layout, fit, tooling and web
 - [docs/features.md](docs/features.md) — each feature, with its parameters and renders.
 - [docs/library.md](docs/library.md) — the API, custom parts, recipes.
 - [docs/parameters.md](docs/parameters.md) — every parameter and its default.
-- [docs/calibration.md](docs/calibration.md) — finding the dovetail's fit on your printer.
+- [docs/calibration.md](docs/calibration.md) — finding the fits on your printer.
 - [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
 - [examples/README.md](examples/README.md) — Rigframe used as a library.
 - [Rigframe twin](https://github.com/macropin/rigframe-twin) — a whole build: a radio go box.

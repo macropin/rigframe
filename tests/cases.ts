@@ -5,6 +5,7 @@
  */
 import { compound, type Shape3D } from 'brepjs';
 
+import { calibration } from '../models/calibration.brep.js';
 import { ladderParts, ladders, rigframe, type RigframeParams } from '../src/index.js';
 
 export type CasePart =
@@ -75,6 +76,8 @@ const thin: Partial<RigframeParams> = { intermediatePostStyle: 'thin' };
 export const renderCases: readonly RenderCase[] = [
   // The frame exactly as it comes.
   { name: 'stock_assembled', part: 'assembled', params: {} },
+  // In miniature, dovetailed and panelled: the calibration frame, as its config has it.
+  { name: 'calibration_assembled', part: 'assembled', params: calibration },
   c('plate', 'plate'),
   c('post', 'post'),
   c('assembled', 'assembled'),

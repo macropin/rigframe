@@ -10,6 +10,7 @@ import { describe, test } from 'node:test';
 
 import { cut, cylinder, drawCircle, drawRectangle, getBounds, isValid, mirror, rotate, translate, unwrap, type Shape3D } from 'brepjs';
 
+import { calibration } from '../models/calibration.brep.js';
 import {
   boxBetween,
   chamferedSlab,
@@ -1087,6 +1088,44 @@ describe('calibration ladders', () => {
 // ---------------------------------------------------------------------------
 // The whole frame
 // ---------------------------------------------------------------------------
+
+describe('the calibration frame', () => {
+  const frame = rigframe(calibration);
+
+  test('it is the stock frame but for its size, a dovetailed split and a panel', () => {
+    const stock = rigframe().params;
+    const changed = Object.entries(frame.params).flatMap(([name, value]) =>
+      JSON.stringify(value) === JSON.stringify(stock[name as keyof typeof stock]) ? [] : [name],
+    );
+    const size = ['boxWidth', 'boxDepth', 'boxHeight'];
+    const split = ['postsAlongWidth', 'splitWidths', 'splitJoint'];
+    const panel = ['panelSeatsInPosts', 'grooveRight', 'showPanels'];
+    assert.deepEqual(changed.sort(), [...size, ...split, ...panel].sort());
+    for (const name of size as ('boxWidth' | 'boxDepth' | 'boxHeight')[]) assert.ok(frame.params[name] < stock[name] / 2, `${name} is less than half the stock frame's`);
+  });
+
+  test('it has every fit: rebates, a panel in its grooves, and tabs that lock, snap and are pinned', () => {
+    assert.ok(frame.rebateEngagement() > 0, 'posts sunk in the plates');
+    assert.equal(frame.wallRects.length, 1);
+    const [low, high] = [frame.plate('bottom', 0), frame.plate('bottom', 1)];
+    assert.ok(shared(low, translate(high, [1, 0, 0])) > EMPTY, 'the tabs hold the halves together');
+    assert.ok(shared(low, translate(high, [0, 0, 1])) > EMPTY, 'the ridges hold them down');
+    assert.ok(frame.params.dovetailPinD > 0 && frame.params.dovetailPinOffset > 0, 'a pair of pins');
+  });
+
+  test('it takes a thicker plate and the other fastenings', () => {
+    for (const change of [{ plateThickness: 12 }, { postFastening: 'through' }, { postFastening: 'joiner' }] as const) {
+      assert.doesNotThrow(() => rigframe({ ...calibration, ...change }), JSON.stringify(change));
+    }
+  });
+
+  test('no two of its parts overlap', () => {
+    const parts = frame.assembly(0);
+    parts.forEach((a, i) => {
+      for (const b of parts.slice(i + 1)) empty(shared(a.shape, b.shape), `${a.name} ∩ ${b.name}`);
+    });
+  });
+});
 
 describe('the frame', () => {
   const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };

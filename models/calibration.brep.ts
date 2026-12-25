@@ -1,31 +1,17 @@
 /**
- * The dovetail's calibration ladders, each as it lies on the bed: from the left, the
- * clearance (dots), the snap (squares) and the pins (bars). `make calibrate` writes each
- * to its own file, as they are printed one after another.
+ * The calibration frame, exploded: a whole frame in miniature, to print and bolt together
+ * before a full-size one. Its config sets a size and turns on a dovetailed split and a
+ * panel; every other dimension and every fit is the default, so what is felt on it is what
+ * the stock frame has.
+ *
+ *   make export CONFIG=models/calibration.json
  */
-import { compound, getBounds, translate } from 'brepjs';
+import type { RigframeParams } from '../src/index.js';
+import config from './calibration.json' with { type: 'json' };
+import { frameScene } from './scene.js';
 
-import { ladderParts, ladders, rigframe, type PlacedPart } from '../src/index.js';
+export const calibration = config as Partial<RigframeParams>;
 
-/** Between one ladder and the next. */
-const GAP = 20;
-
-export const expected = {
-  bounds: { xMin: 0, yMin: 0, zMin: 0, zMax: rigframe().params.plateThickness },
-  tolerancePct: 0.1,
-};
-
-export const parts = (): PlacedPart[] => {
-  let x = 0;
-  return ladders().flatMap((ladder) => {
-    const laid = ladderParts(ladder);
-    const at = x;
-    x += Math.max(...laid.map((part) => getBounds(part.shape).xMax)) + GAP;
-    return laid.map((part) => ({ ...part, shape: translate(part.shape, [at, 0, 0]) }));
-  });
-};
-
-/** From in front and well above, to read the marks. */
-export const view = [0, -0.7, 1.5];
-
-export default () => compound(parts().map((part) => part.shape));
+const scene = frameScene(calibration, 20);
+export const { expected, parts } = scene;
+export default scene.model;

@@ -59,7 +59,7 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `baseTolerance` | 0.2 | Master fit clearance per side: every clearance left unset takes it. |
+| `baseTolerance` | 0.2 | Master fit clearance per side: every clearance left unset takes it. [Try it](calibration.md#the-calibration-frame) in miniature. |
 
 ## Post rebates
 

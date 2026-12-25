@@ -1,11 +1,12 @@
-# Calibrating the dovetail
+# Calibration
 
 [← README](../README.md)
 
 A dovetail seam (`splitJoint: 'dovetail'`) is a press fit, far closer than Rigframe's other fits,
 and how close a printer comes to the drawing depends on the printer, the filament and the slicer.
 The defaults come from one printer's test prints. **Calibrate the dovetail on yours before printing
-plates**, and expect your values to differ.
+plates**, and expect your values to differ. Then print the
+[calibration frame](#the-calibration-frame), a frame in miniature, to try every fit at once.
 
 Three parameters set the fit, and each has a *ladder* to find it with:
 
@@ -15,7 +16,7 @@ Three parameters set the fit, and each has a *ladder* to find it with:
 | 2nd | `ladder-snap` | squares | `dovetailSnap`: how hard the ridges on the tabs' ends snap in | the halves lift apart | tabs crack, or the ridges shave off |
 | 3rd | `ladder-pin` | bars | `dovetailPinClearance`: the room round each pin | the seam folds before the pins bear | the pins won't push through |
 
-![The three ladders as they lie on the bed: pairs of short seam pieces, each pair marked with one more dot, square or bar than the last](../media/calibration.png)
+![The three ladders as they lie on the bed: pairs of short seam pieces, each pair marked with one more dot, square or bar than the last](../media/ladders.png)
 
 A ladder is a run of pairs, its *rungs*: short lengths of the frame's own seam, alike but for that
 one parameter. A rung's marks count from the loosest fit, on both halves. Print the ladders one at a
@@ -96,6 +97,42 @@ for each.
 A frame's seam has more tabs than a rung, and its pins run further, so it takes more force than the
 ladder did. Between two rungs, take the looser. Start at one end of the seam and work along it.
 
+## The calibration frame
+
+The ladders cover the dovetail only. The calibration frame tries the fits together, on a whole frame
+in miniature: posts bolted into their rebates, each plate split in a dovetail seam, and a panel in
+one edge. Its config, [calibration.json](../models/calibration.json), sets its size and
+turns on the split and the panel; everything else is the default.
+
+![The calibration frame, exploded: two small plates, each in two dovetailed halves, lift off four corner posts and two joined posts, a panel standing between two of the corners](../media/calibration.png)
+
+Write its parts with the values the ladders gave (these are examples), and any others your frame
+sets:
+
+```bash
+make export CONFIG=models/calibration.json SET="dovetailClearance=0.05 dovetailSnap=0.3 dovetailPinClearance=0.15"
+```
+
+It writes them to `out/export/` and lists how many of each to print. `make bom`, given the same,
+lists the screws and pins. Without this repository, save the config and give it to
+`npx rigframe export --config`.
+
+Bolt it together and try each fit:
+
+| Fit | Sets | Too loose | Too tight |
+| --- | --- | --- | --- |
+| A post's end in its rebate | `postRebateClearance` | the post turns on its bolt | the post stands off the plate |
+| The panel in its grooves | `panelGrooveClearance` | the panel rattles | it won't slide in, or holds the plates apart |
+| A bolt through the plate | `boltClearance` | the plate shifts before the bolts are tight | the bolt has to be screwed through |
+| A bolt's head in its counterbore | `counterboreClearance` | | the head won't sit flush |
+| A bolt in the post | `postHoleDiameter` | the thread strips | the bolt binds, or the post splits |
+
+The first two take `baseTolerance` unless they are set, so if both are out the same way, change that.
+`dovetailPinClearance` follows it too, unless you set it as the ladder gave it.
+
+To try a rod or a joiner in place of the blind bolts, set `postFastening`: see
+[parameters.md](parameters.md) for their clearances.
+
 ## When no rung is right
 
 - **Even the loosest clearance won't press home.** The pieces print oversize. Look to the first
@@ -114,6 +151,3 @@ After changing the printer, nozzle, filament, slicer profile or pins, and after 
 `plateThickness`, `dovetailDepth`, `dovetailNeckWidth`, `dovetailAngle` or `dovetailCornerRadius`.
 Halves printed at different values may not fit each other, so print both halves of a plate at the
 same ones.
-
-The ladders cover the dovetail only. The other fits take their clearance from `baseTolerance`, or
-their own parameter: see [parameters.md](parameters.md).

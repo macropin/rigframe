@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import { getBounds, mirror, rotate, translate, type ValidSolid } from 'brepjs';
 
+import { calibration } from '../models/calibration.brep.js';
 import {
   bom,
   boxBetween,
@@ -78,6 +79,7 @@ describe('bill of materials', () => {
     ['dovetail split levels', { ...SPLIT, splitJoint: 'dovetail', levels: 2, postFastening: 'through' }, { plate: 6, pin: 6 }],
     // A pair in from each plate edge, stopping short of the crossing.
     ['dovetail grid', { ...GRID, splitJoint: 'dovetail' }, { plate: 8, post: 12, pin: 16 }],
+    ['the calibration frame', calibration, { plate: 4, post: 6, panel: 1, bolt: 16, pin: 4 }],
     ['dovetail without pins', { ...SPLIT, splitJoint: 'dovetail', dovetailPinD: 0 }, { plate: 4, pin: 0 }],
   ];
   for (const [name, params, expected] of cases) {
@@ -250,6 +252,20 @@ describe('printable parts', () => {
     ],
     // Front and back panels are one part turned round, as are the sides, lips and all.
     ['locked walls', { ...WALLS, panelLip: true, showPanels: true }, { plate: 2, 'corner-post': 4, 'panel-a': 2, 'panel-b': 2 }],
+    [
+      'the calibration frame',
+      calibration,
+      {
+        'bottom-plate-0': 1,
+        'bottom-plate-1': 1,
+        'top-plate-0': 1,
+        'top-plate-1': 1,
+        'corner-post-a': 2,
+        'corner-post-b': 2,
+        'joined-post': 2,
+        panel: 1,
+      },
+    ],
   ];
   for (const [name, params, expected] of cases) {
     test(name, () => {
@@ -393,6 +409,12 @@ describe('the rigframe command', () => {
       assert.match(error.stderr, /multiple levels require postFastening "through"/);
       return true;
     });
+  });
+
+  test("a config file sets the frame, as the calibration frame's does, and --set overrides it", () => {
+    const config = fileURLToPath(new URL('../models/calibration.json', import.meta.url));
+    const set = JSON.parse(run('params', '--config', config, '--set', 'baseTolerance=0.3'));
+    assert.deepEqual(set, JSON.parse(JSON.stringify(rigframe({ ...calibration, baseTolerance: 0.3 }).params)));
   });
 
   test('calibrate writes each ladder, and says what its marks stand for', () => {

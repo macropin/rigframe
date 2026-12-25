@@ -1,0 +1,11 @@
+{
+  "boxWidth": 100,
+  "boxDepth": 70,
+  "boxHeight": 60,
+  "postsAlongWidth": 1,
+  "splitWidths": [1],
+  "splitJoint": "dovetail",
+  "panelSeatsInPosts": true,
+  "grooveRight": true,
+  "showPanels": true
+}
