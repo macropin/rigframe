@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DesignError, rigframe, type RigframeParams } from '../src/index.js';
+import { defaults, DesignError, rigframe, settle, type RigframeParams } from '../src/index.js';
 
 type Case = readonly [name: string, params: Partial<RigframeParams> | Record<string, unknown>, message?: string];
 
@@ -54,7 +54,7 @@ const cases: readonly Case[] = [
   [
     'rounded_radius_too_big',
     { postSize: 8, cornerInnerChamfer: 4, plateCornerRadius: 16 },
-    'rounded corner radius exceeds the post size',
+    'plateCornerRadius must be at most postSize',
   ],
   ['corner_chamfer_negative', { cornerInnerChamfer: -1 }, 'cornerInnerChamfer must be non-negative'],
   ['corner_chamfer_too_big', { cornerInnerChamfer: 25 }, 'cornerInnerChamfer must be less than the post size'],
@@ -255,8 +255,8 @@ const cases: readonly Case[] = [
     { ...FLAT, postFastening: 'through', nutPocketDepth: 10 },
     'nutPocketDepth must be less than plateThickness',
   ],
-  ['nut_too_small', { postFastening: 'through', nutAcrossFlats: 4 }, 'the nut pocket must exceed'],
-  ['nut_only_matches_the_bolt', { postFastening: 'through', nutAcrossFlats: 5 }, 'the nut pocket must exceed'],
+  ['nut_too_small', { postFastening: 'through', nutAcrossFlats: 4 }, 'nutAcrossFlats must exceed boltDiameter'],
+  ['nut_only_matches_the_bolt', { postFastening: 'through', nutAcrossFlats: 5 }, 'nutAcrossFlats must exceed boltDiameter'],
   ['nut_just_clears_the_bolt_ok', { postFastening: 'through', nutAcrossFlats: 5.2 }],
   ['through_inverted_ok', { postFastening: 'through', throughBoltInverted: true }],
   ['inverted_inert_on_blind_ok', { throughBoltInverted: true }],
@@ -564,6 +564,9 @@ const cases: readonly Case[] = [
   ['dovetail_pin_beside_bolt_holes_ok', { ...DOVE, plateThickness: 20, dovetailPinD: 10 }],
 ];
 
+/** Every parameter's name, as a whole word. */
+const aParameter = new RegExp(`\\b(${Object.keys(settle(defaults)).join('|')})\\b`);
+
 for (const [name, params, message] of cases) {
   test(name, () => {
     const build = () => rigframe(params as Partial<RigframeParams>);
@@ -573,9 +576,35 @@ for (const [name, params, message] of cases) {
       assert.throws(build, (error: unknown) => {
         assert.ok(error instanceof DesignError, `a DesignError, not ${String(error)}`);
         assert.ok(error.message.includes(message), `"${error.message}" names "${message}"`);
+        const named = aParameter.test(error.message) || Object.keys(params).some((given) => error.message.startsWith(given));
+        assert.ok(named, `"${error.message}" names a parameter`);
         return true;
       });
     }
+  });
+}
+
+// [name, params, the cuts that would meet]: each on a plate too thin for them.
+for (const [name, params, meet] of [
+  ['an M6 head over a rebate', { boltDiameter: 6 }, 'the post rebate and the head counterbore'],
+  ['a washer over a rebate', { boltWasher: true }, 'the post rebate and the head counterbore'],
+  ['a nut over a rebate', { postFastening: 'through', plateThickness: 6, boltCounterbore: false }, 'the post rebate and the nut pocket'],
+  ['a nut beside a panel groove', { ...NEAR, panelGrooveDepth: 6.28 }, 'nut pocket and panel groove'],
+] as const) {
+  test(`the plate thickness a message asks for is the least that will do: ${name}`, () => {
+    const refusal = (plateThickness?: number) => {
+      try {
+        rigframe({ ...params, ...(plateThickness === undefined ? {} : { plateThickness }) } as Partial<RigframeParams>);
+        return '';
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    const message = refusal();
+    assert.ok(message.startsWith(meet), message);
+    const above = Number(/raise plateThickness above ([\d.]+)/.exec(message)?.[1]);
+    assert.ok(refusal(above).startsWith(meet), `${above} is still too thin`);
+    assert.ok(!refusal(above + 0.01).startsWith(meet), `past ${above} the cuts clear`);
   });
 }
 

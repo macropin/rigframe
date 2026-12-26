@@ -3,13 +3,15 @@
  * link it keeps (web/src/state.ts), without a browser or a kernel. Every parameter
  * rigframe() takes has one field, which starts at the library's default, but with
  * the panels shown, and within its range; a link round-trips and a hand-edited one
- * is tidied; only what applies to the frame as it stands is built and linked.
+ * is tidied; only what applies to the frame as it stands is built and linked; and the
+ * preview's camera follows a frame that outgrows its view (web/src/framing.ts).
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { DesignError, defaults, isoSizes, rigframe, settle, type RigframeParams } from '../src/index.js';
+import { MARGIN, refits, type Ball } from '../web/src/framing.js';
 import { fields, groups } from '../web/src/schema.js';
 import { buildParams, decode, encode, formatNumber, resolve, withValue, type Changes } from '../web/src/state.js';
 
@@ -202,5 +204,42 @@ describe('the state', () => {
   test('what is built fails the same checks rigframe() makes', () => {
     const params: Partial<RigframeParams> = buildParams(resolve({ levels: 2 }).applied);
     assert.throws(() => rigframe(params), (error: unknown) => error instanceof DesignError && /postFastening/.test(error.message));
+  });
+});
+
+describe('the preview', () => {
+  /** The ball round a frame's outer corners. */
+  const round = (params: Partial<RigframeParams>): Ball => {
+    const { boxWidth: x, boxDepth: y, boxHeight: z } = rigframe(params).params;
+    return { center: { x: x / 2, y: y / 2, z: z / 2 }, radius: Math.hypot(x, y, z) / 2 };
+  };
+  const zoomed = (ball: Ball, by: number): Ball => ({ ...ball, radius: ball.radius * by });
+  const stock = round({});
+  /** What is in view once the stock frame is fitted. */
+  const view = zoomed(stock, MARGIN);
+
+  test('stays put for a frame still in view', () => {
+    assert.ok(!refits(view, stock, stock));
+    assert.ok(!refits(view, stock, round({ boxWidth: 242 })), 'grown within the margin');
+    assert.ok(!refits(view, stock, round({ boxWidth: 220 })), 'a little smaller');
+  });
+
+  test('fits a frame that has outgrown the view', () => {
+    for (const params of [{ boxWidth: 260 }, { boxWidth: 320 }, { boxDepth: 200 }, { boxHeight: 200 }]) {
+      assert.ok(refits(view, stock, round(params)), JSON.stringify(params));
+    }
+  });
+
+  test('fits a frame of quite another size, up or down, wherever the camera is', () => {
+    for (const by of [0.3, 1, 5]) {
+      assert.ok(refits(zoomed(view, by), stock, round({ boxWidth: 600 })), `larger, zoomed by ${by}`);
+      assert.ok(refits(zoomed(view, by), stock, round({ boxWidth: 100, boxDepth: 100, boxHeight: 60 })), `smaller, zoomed by ${by}`);
+    }
+  });
+
+  test('leaves the user where they zoomed to', () => {
+    const wider = round({ boxWidth: 320 });
+    assert.ok(!refits(zoomed(view, 0.3), stock, wider), 'in, to a detail');
+    assert.ok(!refits(zoomed(view, 1.5), stock, wider), 'out, with room for it');
   });
 });

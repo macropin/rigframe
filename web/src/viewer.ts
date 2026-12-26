@@ -28,6 +28,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import { MARGIN, refits, type Ball } from './framing.js';
 import type { PartMesh } from './protocol.js';
 
 /** Looking at the frame from the front right, above, Z up: the previews' view. */
@@ -97,7 +98,7 @@ export class Viewer {
 
   /**
    * Shows an assembly, its parts spread by `gap`. The camera stays where the user
-   * left it unless the frame has grown or shrunk past it.
+   * left it unless the frame no longer suits it (see `refits`).
    */
   show(parts: readonly PartMesh[], gap: number): void {
     this.#stopAnimation();
@@ -107,19 +108,11 @@ export class Viewer {
     this.#highlighted = undefined; // named parts of the frame shown before
     this.#place();
     this.#placeGrid();
-    const sphere = this.#bounds(gap).getBoundingSphere(new Sphere());
-    const fitted = this.#fitted;
-    if (!fitted) this.#fit(gap, VIEW);
-    else if (
-      Math.abs(sphere.radius - fitted.radius) > 0.25 * fitted.radius ||
-      sphere.center.distanceTo(fitted.center) > 0.25 * fitted.radius
-    ) {
-      this.#fit(gap, this.#looking());
-    }
+    this.#follow(gap);
     this.render();
   }
 
-  /** Spreads the parts by `gap` (0 puts them together), and fits the view to them if `fit`. */
+  /** Spreads the parts by `gap` (0 puts them together), and fits the view to them if `fit`, or if they no longer suit it. */
   explode(gap: number, fit: boolean): void {
     if (this.#shown.length === 0) {
       this.#gap = this.#targetGap = gap;
@@ -151,6 +144,7 @@ export class Viewer {
       this.#draw();
       this.#animation = t < 1 ? requestAnimationFrame(step) : undefined;
       if (t >= 1 && pose) this.#fitted = pose.sphere;
+      if (t >= 1 && !pose) this.#follow(gap);
     };
     if (duration === 0) step(started);
     else this.#animation = requestAnimationFrame(step);
@@ -265,13 +259,29 @@ export class Viewer {
     return this.#camera.position.clone().sub(this.#controls.target).normalize();
   }
 
+  /** The sine of half the narrower of the two view angles: a ball's radius over the distance it just fits from. */
+  #spread(): number {
+    const half = (this.#camera.fov * Math.PI) / 360;
+    return Math.sin(Math.min(half, Math.atan(Math.tan(half) * this.#camera.aspect)));
+  }
+
+  /** The largest ball in view round the camera's target. */
+  #view(): Ball {
+    const { target } = this.#controls;
+    return { center: target, radius: this.#camera.position.distanceTo(target) * this.#spread() };
+  }
+
+  /** Fits the camera to the parts spread by `gap` if they no longer suit it, from the way it looks now. */
+  #follow(gap: number): void {
+    const fitted = this.#fitted;
+    if (!fitted) this.#fit(gap, VIEW);
+    else if (refits(this.#view(), fitted, this.#bounds(gap).getBoundingSphere(new Sphere()))) this.#fit(gap, this.#looking());
+  }
+
   /** Where the camera goes to fit the parts spread by `gap`, seen from `direction`. */
   #pose(gap: number, direction: Vector3) {
     const sphere = this.#bounds(gap).getBoundingSphere(new Sphere());
-    const fov = (this.#camera.fov * Math.PI) / 180;
-    // Fit the sphere in the narrower of the two view angles.
-    const fit = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.#camera.aspect));
-    const distance = (sphere.radius / Math.sin(fit / 2)) * 1.04;
+    const distance = (sphere.radius / this.#spread()) * MARGIN;
     return {
       sphere,
       target: sphere.center.clone(),

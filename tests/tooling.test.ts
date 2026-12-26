@@ -1,13 +1,13 @@
 /**
  * The tooling layer: the bill of materials counts and the printable-part set follow
  * the configured geometry, and agree with each other. Then the `rigframe` command,
- * end to end.
+ * end to end, and what the README and the library guide say of the commands.
  */
 import './kernel.js';
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -530,5 +530,64 @@ describe('the rigframe command', () => {
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
+  });
+
+  test('export clears out the parts of another frame, and nothing else', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rigframe-again-'));
+    const out = join(dir, 'export');
+    const files = () => readdirSync(out).sort();
+    try {
+      const panelled = ['--set', 'panelSeatsInPosts=true', '--set', 'grooveFront=true'];
+      assert.doesNotMatch(run('export', ...panelled, '--out', out), /removed/);
+      assert.ok(files().includes('panel.step'));
+      // The user's own: beside the parts, and one outside the folder that a manifest edited by hand names.
+      writeFileSync(join(out, 'handle.stl'), '');
+      writeFileSync(join(dir, 'handle.stl'), '');
+      const manifest = JSON.parse(readFileSync(join(out, 'parts.json'), 'utf8'));
+      manifest.parts.push({ name: '../handle' }, null);
+      writeFileSync(join(out, 'parts.json'), JSON.stringify(manifest));
+
+      const said = run('export', '--format', 'stl', '--out', out);
+      assert.deepEqual(files(), ['corner-post.stl', 'handle.stl', 'parts.json', 'plate.stl']);
+      assert.ok(existsSync(join(dir, 'handle.stl')), 'a file outside the folder is left');
+      // The plate has the same name in both, so its old STEP is out of date too.
+      assert.match(said, /^removed 7 file\(s\) of the frame exported here before: .*\bpanel\.stl\b/m);
+      assert.match(said, /plate\.step/);
+
+      // The same frame in the other format joins the first.
+      assert.doesNotMatch(run('export', '--format', 'step', '--out', out), /removed/);
+      assert.deepEqual(files(), ['corner-post.step', 'corner-post.stl', 'handle.stl', 'parts.json', 'plate.step', 'plate.stl']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the docs', () => {
+  const root = new URL('..', import.meta.url);
+  const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+
+  for (const doc of ['README.md', 'docs/library.md']) {
+    test(`${doc} installs every command it runs with npx`, () => {
+      const text = read(doc);
+      const packages = /^npm install (.+)$/m.exec(text)![1]!.split(' ').map((name) => name.replace('github:macropin/', ''));
+      const provided = packages.flatMap((name) => {
+        const { bin } = JSON.parse(read(name === 'rigframe' ? 'package.json' : `node_modules/${name}/package.json`));
+        return Object.keys(bin ?? {});
+      });
+      const run = [...text.matchAll(/^npx (\S+)/gm)].map((m) => m[1]!);
+      assert.ok(run.length > 0);
+      for (const name of run) assert.ok(provided.includes(name), `npx ${name}: none of ${packages.join(', ')} provides it`);
+    });
+  }
+
+  test("the README's sample bill of materials is what its command prints", () => {
+    const sample = /```bash\nnpx rigframe (bom .+)\n```\n\n```\n([^`]+)```/.exec(read('README.md'));
+    assert.ok(sample, 'the command, then its output');
+    const said = execFileSync(process.execPath, ['--import', './scripts/ts-hooks.mjs', 'src/cli.ts', ...sample[1]!.split(' ')], {
+      cwd: fileURLToPath(root),
+      encoding: 'utf8',
+    });
+    assert.equal(sample[2], said);
   });
 });

@@ -84,11 +84,11 @@ One file per concern. The first eight are arithmetic and need no kernel.
 | Layer | File | Checks |
 | --- | --- | --- |
 | render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
-| validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, for invalid input |
+| validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, naming a parameter, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
 | fit | `tests/fit.test.ts`, `tests/fit-*.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders and frame, a plate of another footprint, and the frame-wide checks |
-| tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end |
-| web | `tests/web.test.ts` | The configurator's form has a field for every parameter, starting at the library's default, but with the panels shown, and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
+| tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end; the commands and sample output in the README and the library guide |
+| web | `tests/web.test.ts` | The configurator's form has a field for every parameter, starting at the library's default, but with the panels shown, and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked; the preview refits to a frame that outgrows its view. No kernel |
 
 **Coverage ships with the change that needs it.** A new option defaults to today's behaviour, so
 every existing case builds identically; a new part or config adds a render case; a new check adds a
@@ -125,6 +125,7 @@ library.
 | `web/src/state.ts` | The changes from the defaults, which of them apply, and the link that carries them |
 | `web/src/worker.ts` | Registers the kernel and builds the frame, off the page's main thread |
 | `web/src/viewer.ts` | The three.js preview |
+| `web/src/framing.ts` | When the preview's camera moves to suit the frame |
 | `web/src/main.ts` | The page: the form, the parts list, the bill of materials and the downloads |
 
 The worker loads occt-wasm, kept in the browser's Cache Storage between visits, and registers it, as

@@ -31,10 +31,10 @@ The system is frame-first: the load-bearing structure (plates and posts) is inde
 In a brepjs project:
 
 ```bash
-npm install github:macropin/rigframe brepjs occt-wasm
+npm install github:macropin/rigframe brepjs occt-wasm brepjs-cad
 ```
 
-A part module the `brep` CLI verifies and exports:
+A part module the `brep` CLI, from `brepjs-cad`, verifies and exports:
 
 ```ts
 // src/frame.brep.ts
@@ -111,13 +111,14 @@ Bill of materials:
   Qty  Part   Notes
     3  plate  bottom + 1 middle + top
     8  post   rounded corners
-    4  rod    M5 long bolt or threaded rod, 1 per column, at least 165 mm under the head (head seat to the nut's outer face)
+    4  rod    M5 long bolt or threaded rod, 1 per column, at least 165 mm under the head (to the nut's outer face)
     4  nut    M5 hex nut, 1 per column
 ```
 
 `rigframe export` writes every distinct printable part as STEP and STL, each in its print
 orientation, with a `parts.json` of what to print and how many. Parts are taken from the placed
-geometry, so a post grooved for a panel is exported grooved.
+geometry, so a post grooved for a panel is exported grooved. Exporting another frame into the same
+folder removes the last one's parts.
 
 `rigframe calibrate` writes the test pieces to [calibrate a dovetail seam](docs/calibration.md) with.
 

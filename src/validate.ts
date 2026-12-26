@@ -16,6 +16,9 @@ const COS30 = Math.cos(Math.PI / 6);
 
 const whole = (n: number) => Number.isInteger(n);
 
+/** A length worked out for a message, without a float's tail. */
+const mm = (v: number) => String(Math.round(v * 1000) / 1000);
+
 /** Throws a `DesignError` naming the first problem with the parameters. */
 export function validate(p: SettledParams, f: Flags, d: Dims): void {
   // --- dimensional / relational checks ------------------------------------
@@ -48,7 +51,10 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     d.cornerRound > 0,
     'plateCornerRadius must be positive (the rounded corner post needs a positive radius)',
   );
-  check(d.cornerRound <= p.postSize, 'the rounded corner radius exceeds the post size');
+  check(
+    d.cornerRound <= p.postSize,
+    "plateCornerRadius must be at most postSize (it is the rounded corner post's radius too)",
+  );
   // The inner chamfer's plan line is x + y = 2*postSize - cornerInnerChamfer, so its
   // distance from the bore at [inset, inset] is (2*postSize - chamfer - 2*inset)/√2.
   // The facet must clear that bore — and the wider counterbore seat, where one bears
@@ -200,11 +206,11 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   const unpocketed = "; or set postRebateStyle: 'ridge', which cuts no pocket, or postRebate: 'none'";
   check(
     !f.hasRebate || !p.boltCounterbore || p.postRebateDepth + p.counterboreDepth < p.plateThickness,
-    `the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth, counterboreDepth or bridgeLayers, or thicken the plate${unpocketed})`,
+    `the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth, counterboreDepth or bridgeLayers, or raise plateThickness above ${mm(p.postRebateDepth + p.counterboreDepth)}${unpocketed})`,
   );
   check(
     !f.hasRebate || !(f.throughMode && p.nutPocket) || p.postRebateDepth + p.nutPocketDepth < p.plateThickness,
-    `the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth, nutPocketDepth or bridgeLayers, or thicken the plate${unpocketed})`,
+    `the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth, nutPocketDepth or bridgeLayers, or raise plateThickness above ${mm(p.postRebateDepth + p.nutPocketDepth)}${unpocketed})`,
   );
   check(
     p.levels === 1 || !(f.rebateBase && f.rebateTip) || 2 * p.postRebateDepth < p.plateThickness,
@@ -290,7 +296,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(!f.throughMode || p.tieRodClearance >= 0, 'tieRodClearance must be non-negative');
   check(
     !f.throughMode || d.tieRodHoleD < p.postSize,
-    'the tie-rod through hole is too large for the post cross-section',
+    'the tie-rod through hole is too large for the post (reduce boltDiameter or tieRodClearance, or increase postSize)',
   );
   check(!f.throughMode || !p.nutPocket || p.nutPocketDepth > 0, 'nutPocketDepth must be positive');
   check(
@@ -299,7 +305,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   );
   check(
     !f.throughMode || !p.nutPocket || d.nutPocketAf > d.boltHoleD,
-    'the nut pocket must exceed the bolt hole diameter (the pocket must surround the rod hole)',
+    'nutAcrossFlats must exceed boltDiameter (the nut pocket must surround the rod hole)',
   );
   // The nut pocket is on the outer face, the grooves on the inner one, so they meet only
   // where they overlap both in depth and in plan. In plan the pocket counts at its corners.
@@ -310,7 +316,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
       !f.hasGroove ||
       d.nutSeatDepth + p.panelGrooveDepth < p.plateThickness ||
       columnToGroove(p, f, d) > d.nutPocketAf / COS30 / 2,
-    'nut pocket and panel groove would overlap inside the plate (reduce panelGrooveDepth or nutPocketDepth, or thicken the plate)',
+    `nut pocket and panel groove would overlap inside the plate (reduce panelGrooveDepth or nutPocketDepth, or raise plateThickness above ${mm(d.nutSeatDepth + p.panelGrooveDepth)})`,
   );
 
   // --- joiner fasteners (worst case: the hex's circumscribed diameter) ----
@@ -321,7 +327,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   );
   check(
     !f.joinerMode || d.joinerHexAf / COS30 < p.postSize,
-    'the joiner hex cut is too large for the post cross-section',
+    'the joiner hex cut is too large for the post (reduce joinerAcrossFlats or joinerClearance, or increase postSize)',
   );
 
   // --- plate splits -------------------------------------------------------
@@ -338,7 +344,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   );
   check(
     !f.hasSplits || minPostGap(postCenters(layoutSpecOf(p, f, d))) > p.postSize - 1e-6,
-    'split posts would overlap their neighbours (reduce splits/posts or enlarge the box)',
+    'split posts would overlap their neighbours (reduce splitWidths, splitDepths, postsAlongWidth or postsAlongDepth, or increase boxWidth or boxDepth)',
   );
 
   // --- post ridges --------------------------------------------------------

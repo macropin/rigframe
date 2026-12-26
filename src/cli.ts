@@ -12,8 +12,11 @@
  * `--config` reads parameters from a JSON file; each `--set` overrides one, its
  * value read as JSON where it parses (numbers, true/false, [1, 2]) and as a string
  * otherwise; a list can leave its brackets off (1,2). Needs the occt-wasm kernel installed beside brepjs.
+ *
+ * `export` into a folder that holds an export of another frame removes the parts of it
+ * that this one doesn't write, so nothing in the folder is out of date.
  */
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,6 +141,33 @@ async function write(out: string, name: string, shape: AnyShape, formats: Readon
   if (formats.has('stl')) await file(`${name}.stl`, unwrap(exportSTL(shape, { binary: true })));
 }
 
+/** What `export` leaves in its folder: the frame, and what to print. */
+const MANIFEST = 'parts.json';
+
+/**
+ * Removes the files an earlier export of another frame left in a folder, but for the ones
+ * about to be written over, and returns their names. Only what that export's manifest lists
+ * goes: any other file there is someone else's. An export of the same frame is kept, as the
+ * other format may have been written on its own.
+ */
+function clearStale(out: string, params: object, writing: ReadonlySet<string>): string[] {
+  let last: { params?: unknown; parts?: unknown };
+  try {
+    last = JSON.parse(readFileSync(join(out, MANIFEST), 'utf8')) as typeof last;
+  } catch {
+    return []; // no export here
+  }
+  if (!Array.isArray(last?.parts) || JSON.stringify(last.params) === JSON.stringify(params)) return [];
+  const stale = last.parts
+    .map((part: { name?: unknown } | null) => part?.name)
+    // As `printableParts` names them: a path would reach out of the folder.
+    .filter((name): name is string => typeof name === 'string' && /^[a-z0-9-]+$/.test(name))
+    .flatMap((name) => FORMATS.map((format) => `${name}.${format}`))
+    .filter((file) => !writing.has(file) && existsSync(join(out, file)));
+  for (const file of stale) rmSync(join(out, file));
+  return stale;
+}
+
 /** The command line, read: `parseArgs` refuses an option it isn't given here. */
 function parse(argv: readonly string[]) {
   try {
@@ -194,12 +224,15 @@ export async function main(argv: readonly string[]): Promise<number> {
     const out = folder(values.out ?? 'out/export');
     await loadKernel();
     const parts = printableParts(frame);
+    const writing = new Set(parts.flatMap((part) => [...formats].map((format) => `${part.name}.${format}`)));
+    const stale = clearStale(out, frame.params, writing);
+    if (stale.length > 0) console.log(`removed ${stale.length} file(s) of the frame exported here before: ${stale.join(', ')}`);
     for (const part of parts) {
       await write(out, part.name, part.shape, formats);
       console.log(`  print ${String(part.count).padStart(2)} × ${part.name}`);
     }
     const manifest = parts.map((p) => ({ name: p.name, kind: p.kind, count: p.count }));
-    writeFileSync(join(out, 'parts.json'), `${JSON.stringify({ params: frame.params, parts: manifest, bom: bom(frame) }, null, 2)}\n`);
+    writeFileSync(join(out, MANIFEST), `${JSON.stringify({ params: frame.params, parts: manifest, bom: bom(frame) }, null, 2)}\n`);
     console.log(`${parts.length} part(s) -> ${out}/`);
     return 0;
   }

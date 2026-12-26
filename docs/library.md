@@ -26,13 +26,13 @@ parameters, and takes the parts it needs — stock, or customised with geometry 
 ## Install
 
 ```bash
-npm install github:macropin/rigframe brepjs occt-wasm
+npm install github:macropin/rigframe brepjs occt-wasm brepjs-cad
 ```
 
 `brepjs` is a peer dependency: the library uses your project's copy, so the kernel your project
 registers is the one it builds with. `occt-wasm` is only needed where the kernel is registered (the
-`brep` CLI and the `rigframe` command do it themselves). A git install builds the package on
-install (`prepare`).
+`brep` CLI and the `rigframe` command do it themselves). `brepjs-cad` is the `brep` CLI: leave it out
+of a project that has no `.brep.ts` parts. A git install builds the package on install (`prepare`).
 
 In a `.brep.ts` part the `brep` CLI has registered the kernel already. Anywhere else — a script, a
 test, a browser worker — register it once first, as for any brepjs code:
@@ -165,7 +165,8 @@ npx rigframe export --config frame.json --out export
 ```
 
 `--config` reads parameters from a JSON file; each `--set` overrides one, its value read as JSON
-where it parses. A list can leave its brackets off (`--set splitWidths=1,2`).
+where it parses. A list can leave its brackets off (`--set splitWidths=1,2`). `export` into a folder
+that holds another frame's export removes the parts its `parts.json` lists, and leaves any other file.
 
 `rigframe calibrate` takes the same, and writes the ladders to [calibrate the
 dovetail](calibration.md) with. `ladders(params)` builds them, each a run of `rungs` with their
