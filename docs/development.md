@@ -26,7 +26,7 @@ make examples    # build, then verify the examples against dist/
 make preview MODEL=plate   # live viewer, re-evaluating on save
 make web         # the configurator, served locally, reloading on save
 make web-build   # type-check the configurator and build it into web/dist
-make all         # typecheck, test, verify, build and the examples
+make all         # typecheck, test, verify, build, the examples and the configurator
 ```
 
 Model targets act on every model, or on one with `MODEL=<name>`.
@@ -86,9 +86,9 @@ One file per concern. The first eight are arithmetic and need no kernel.
 | render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
-| fit | `tests/fit.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders and frame, a plate of another footprint, and the frame-wide checks |
+| fit | `tests/fit.test.ts`, `tests/fit-*.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders and frame, a plate of another footprint, and the frame-wide checks |
 | tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end |
-| web | `tests/web.test.ts` | The configurator's form has a field for every parameter, at the library's default and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
+| web | `tests/web.test.ts` | The configurator's form has a field for every parameter, starting at the library's default, but with the panels shown, and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked. No kernel |
 
 **Coverage ships with the change that needs it.** A new option defaults to today's behaviour, so
 every existing case builds identically; a new part or config adds a render case; a new check adds a

@@ -41,6 +41,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(p.boxWidth > 2 * p.postSize, 'boxWidth too small to fit the corner posts');
   check(p.boxDepth > 2 * p.postSize, 'boxDepth too small to fit the corner posts');
   check(p.postSize > p.postHoleDiameter, 'postSize must exceed postHoleDiameter');
+  check(p.boltDiameter > 0, 'boltDiameter must be positive');
 
   // --- rounded corner post (posts sit flush: its radius is the plate's) ---
   check(
@@ -124,11 +125,24 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     p.plateEdgeChamfer >= 0 && p.plateEdgeChamfer < p.plateThickness / 2,
     'plateEdgeChamfer must be between 0 and half the plate thickness',
   );
+  // The chamfer runs round the corners inside their radius, which it would use up.
+  check(
+    edgeChamfer === 0 || p.plateCornerRadius > edgeChamfer,
+    'plateCornerRadius must exceed plateEdgeChamfer (the chamfer would leave the plate no rounded corner)',
+  );
+  check(p.boltClearance >= 0, 'boltClearance must be non-negative');
   // Blind fastening only: the through and joiner modes engage nothing.
+  check(
+    f.boredThrough || (p.postHoleDiameter > 0 && p.postHoleDiameter < p.boltDiameter),
+    'postHoleDiameter must be positive and less than boltDiameter (the bolt threads into it)',
+  );
+  check(f.boredThrough || p.boltEngagement > 0, 'boltEngagement must be positive');
   check(
     f.boredThrough || 2 * p.boltEngagement <= shortestBay,
     'boltEngagement is too deep for the post height (2*boltEngagement <= boxHeight - 2*plateThickness)',
   );
+  check(!p.boltCounterbore || p.counterboreClearance >= 0, 'counterboreClearance must be non-negative');
+  check(!p.boltCounterbore || p.counterboreDepth > 0, 'counterboreDepth must be positive');
   check(
     !p.boltCounterbore || p.counterboreDepth < p.plateThickness,
     'counterboreDepth must be less than plateThickness (unset, it is the head height, plus washerThickness with boltWasher and bridgeLayers * bridgeLayerHeight where it is bridged)',
@@ -369,7 +383,7 @@ export function checkDovetail(p: SettledParams, f: Flags, d: Dims, segments: rea
   check(p.dovetailDepth > 0, 'dovetailDepth must be positive');
   check(p.dovetailNeckWidth > 0, 'dovetailNeckWidth must be positive');
   check(p.dovetailAngle > 0 && p.dovetailAngle <= 45, 'dovetailAngle must be over 0 and at most 45 degrees');
-  check(p.dovetailClearance >= 0, 'dovetailClearance must not be negative');
+  check(p.dovetailClearance >= 0, 'dovetailClearance must be non-negative');
   check(
     p.dovetailCornerRadius > p.dovetailClearance,
     "dovetailCornerRadius must exceed dovetailClearance (a tab head's corner is rounded to their difference)",
@@ -393,7 +407,7 @@ export function checkDovetail(p: SettledParams, f: Flags, d: Dims, segments: rea
     tabs.every((run) => headFlat(dt, run.width) > 0),
     "dovetailCornerRadius is too large for the tabs: a head's two rounded corners would meet — reduce it, or raise dovetailNeckWidth",
   );
-  check(p.dovetailSnap >= 0, 'dovetailSnap must not be negative');
+  check(p.dovetailSnap >= 0, 'dovetailSnap must be non-negative');
   if (p.dovetailSnap > 0) {
     const ridge = `dovetailSnap: the ridge on a tab's end, ${d.snapHeight.toFixed(2)} mm tall,`;
     check(
@@ -405,9 +419,9 @@ export function checkDovetail(p: SettledParams, f: Flags, d: Dims, segments: rea
       `${ridge} doesn't fit between the end's rounded corners — reduce it, dovetailClearance or dovetailCornerRadius, or raise dovetailNeckWidth`,
     );
   }
-  check(p.dovetailPinD >= 0, 'dovetailPinD must not be negative');
+  check(p.dovetailPinD >= 0, 'dovetailPinD must be non-negative');
   if (p.dovetailPinD > 0) {
-    check(p.dovetailPinClearance >= 0, 'dovetailPinClearance must not be negative');
+    check(p.dovetailPinClearance >= 0, 'dovetailPinClearance must be non-negative');
     // The teardrop at mid-thickness: its round bottom and pointed top inside the plate,
     // clear of the rebate floors on the faces posts seat in.
     const r = pinHoleD(dt) / 2;

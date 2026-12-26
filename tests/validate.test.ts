@@ -34,6 +34,17 @@ const cases: readonly Case[] = [
   ['bare_split_width', { splitWidths: 1 as unknown as number[] }, 'splitWidths must be a list, in square brackets, not 1'],
   ['bare_split_depth', { splitDepths: 1 as unknown as number[] }, 'splitDepths must be a list'],
   ['bare_bay_height', { bayHeights: 80 as unknown as number[] }, 'bayHeights must be a list'],
+  ['list_of_text', { bayHeights: ['50', '60'], postFastening: 'through' }, 'bayHeights must be a list of numbers, not ["50","60"]'],
+  ['unknown_name', { boxWdith: 300 }, 'boxWdith is not a parameter: did you mean boxWidth?'],
+  ['unknown_name_by_its_case', { boltdiameter: 4 }, 'boltdiameter is not a parameter: did you mean boltDiameter?'],
+  ['unknown_name_every_object_has', { toString: 1 }, 'toString is not a parameter'],
+  ['number_as_text', { boxWidth: '300' }, 'boxWidth must be a finite number, not "300"'],
+  ['number_null', { panelCover: null }, 'panelCover must be a finite number, not null'],
+  ['number_nan', { boxWidth: NaN }, 'boxWidth must be a finite number, not NaN'],
+  ['number_infinite', { boxWidth: Infinity }, 'boxWidth must be a finite number, not Infinity'],
+  ['number_looked_up_as_text', { postThin: 'auto' }, 'postThin must be a finite number, not "auto"'],
+  ['switch_as_text', { boltCounterbore: 'false' }, 'boltCounterbore must be true or false, not "false"'],
+  ['choice_not_text', { postFastening: true }, 'postFastening must be "blind", "through" or "joiner"'],
   ['box_too_short', { boxHeight: 10, plateThickness: 8 }, 'boxHeight must be greater'],
   ['width_too_small', { boxWidth: 40 }, 'boxWidth too small'],
   ['depth_too_small', { boxDepth: 40 }, 'boxDepth too small'],
@@ -63,9 +74,24 @@ const cases: readonly Case[] = [
   ['base_tolerance_negative', { baseTolerance: -0.1 }, 'baseTolerance must be non-negative'],
   ['plate_thickness_zero', { plateThickness: 0 }, 'plateThickness must be positive'],
   ['plate_chamfer_too_big', { plateEdgeChamfer: 10 }, 'plateEdgeChamfer must be between'],
+  // The chamfer runs round the plate's corners, inside their radius.
+  ['corner_radius_at_the_chamfer', { plateCornerRadius: 1.5 }, 'plateCornerRadius must exceed plateEdgeChamfer'],
+  ['corner_radius_at_the_chamfer_one_face', { plateCornerRadius: 1.5, plateChamferTop: false }, 'plateCornerRadius must exceed plateEdgeChamfer'],
+  ['corner_radius_past_the_chamfer_ok', { plateCornerRadius: 1.6 }],
+  ['corner_radius_no_chamfer_ok', { plateCornerRadius: 1, plateEdgeChamfer: 0 }],
+  ['corner_radius_no_chamfered_face_ok', { plateCornerRadius: 1, plateChamferTop: false, plateChamferBottom: false }],
   ['engagement_too_deep', { boltEngagement: 80 }, 'boltEngagement is too deep'],
+  ['engagement_zero', { boltEngagement: 0 }, 'boltEngagement must be positive'],
+  ['bolt_clearance_negative', { boltClearance: -4 }, 'boltClearance must be non-negative'],
+  ['bolt_clearance_none_ok', { boltClearance: 0 }],
+  ['post_hole_zero', { postHoleDiameter: 0 }, 'postHoleDiameter must be positive'],
+  ['post_hole_wide_as_the_bolt', { postHoleDiameter: 5 }, 'postHoleDiameter must be positive and less than boltDiameter'],
+  ['through_ignores_the_post_hole_ok', { postFastening: 'through', postHoleDiameter: 5 }],
   ['counterbore_too_deep', { counterboreDepth: 10 }, 'counterboreDepth must be less than plateThickness'],
+  ['counterbore_depth_zero', { counterboreDepth: 0, bridgeLayers: 0 }, 'counterboreDepth must be positive'],
+  ['no_counterbore_ignores_its_depth_ok', { boltCounterbore: false, counterboreDepth: 0 }],
   ['counterbore_too_small', { counterboreDiameter: 3 }, 'counterboreDiameter must exceed'],
+  ['counterbore_clearance_negative', { counterboreClearance: -3 }, 'counterboreClearance must be non-negative'],
   ['m3_ok', { boltDiameter: 3 }],
   ['m6_ok', { ...FLAT, boltDiameter: 6 }],
   ['m8_counterbore_needs_a_thicker_plate', { boltDiameter: 8 }, 'counterboreDepth must be less than plateThickness'],
@@ -86,6 +112,23 @@ const cases: readonly Case[] = [
       plateThickness: 10,
       cornerInnerChamfer: 6,
     },
+  ],
+  [
+    'bolt_diameter_negative',
+    {
+      boltDiameter: -9,
+      postHoleDiameter: 7.8,
+      counterboreDiameter: 15,
+      counterboreDepth: 6,
+      nutAcrossFlats: 14,
+      nutPocketDepth: 7,
+      joinerAcrossFlats: 14,
+      postSize: 26,
+      plateCornerRadius: 12,
+      plateThickness: 10,
+      cornerInnerChamfer: 6,
+    },
+    'boltDiameter must be positive',
   ],
   // Gradual bridging.
   ['bridge_ok', { bridgeLayers: 2 }],
@@ -484,7 +527,7 @@ const cases: readonly Case[] = [
   ['dovetail_angle_past_45', { ...DOVE, dovetailAngle: 46 }, 'dovetailAngle must be over 0 and at most 45'],
   // Two tabs that deep and steep are wider than a crossing leaves room for.
   ['dovetail_grid_deep_and_steep', { ...GRID, splitJoint: 'dovetail', dovetailAngle: 45 }, 'too short for a pair of tabs'],
-  ['dovetail_clearance_negative', { ...DOVE, dovetailClearance: -0.1 }, 'dovetailClearance must not be negative'],
+  ['dovetail_clearance_negative', { ...DOVE, dovetailClearance: -0.1 }, 'dovetailClearance must be non-negative'],
   ['dovetail_corner_at_clearance', { ...DOVE, dovetailClearance: 0.05, dovetailCornerRadius: 0.05 }, 'dovetailCornerRadius must exceed dovetailClearance'],
   // Each rounded end of a half flank reaches past its middle.
   ['dovetail_corner_too_large', { ...DOVE, dovetailCornerRadius: 3, dovetailDepth: 8 }, 'dovetailCornerRadius is too large for the flanks'],
@@ -496,13 +539,13 @@ const cases: readonly Case[] = [
   ['dovetail_chamfer_too_large', { ...DOVE, dovetailChamfer: 2 }, "under the seam's tightest corner radius"],
   ['dovetail_no_room', { ...DOVE, dovetailNeckWidth: 60 }, 'too short for a pair of tabs'],
   ['dovetail_snap_none_ok', { ...DOVE, dovetailSnap: 0 }],
-  ['dovetail_snap_negative', { ...DOVE, dovetailSnap: -0.1 }, 'dovetailSnap must not be negative'],
+  ['dovetail_snap_negative', { ...DOVE, dovetailSnap: -0.1 }, 'dovetailSnap must be non-negative'],
   ['dovetail_snap_too_thick', { ...DOVE, dovetailSnap: 2.1 }, 'is too thick for the plate'],
   ['dovetail_snap_thicker_plate_ok', { ...DOVE, dovetailSnap: 2.1, plateThickness: 10 }],
   ['dovetail_snap_too_long', { ...DOVE, dovetailCornerRadius: 5.4, dovetailChamfer: 0.2 }, "doesn't fit between the end's rounded corners"],
   ['dovetail_no_snap_ignores_the_corners_ok', { ...DOVE, dovetailCornerRadius: 5.4, dovetailChamfer: 0.2, dovetailSnap: 0 }],
-  ['dovetail_pin_negative', { ...DOVE, dovetailPinD: -1 }, 'dovetailPinD must not be negative'],
-  ['dovetail_pin_clearance_negative', { ...DOVE, dovetailPinClearance: -0.1 }, 'dovetailPinClearance must not be negative'],
+  ['dovetail_pin_negative', { ...DOVE, dovetailPinD: -1 }, 'dovetailPinD must be non-negative'],
+  ['dovetail_pin_clearance_negative', { ...DOVE, dovetailPinClearance: -0.1 }, 'dovetailPinClearance must be non-negative'],
   // Without a pin, its clearance goes unread.
   ['dovetail_no_pin_ignores_its_clearance_ok', { ...DOVE, dovetailPinD: 0, dovetailPinClearance: -0.1 }],
   ['dovetail_pin_too_tall', { ...DOVE, dovetailPinD: 5.5 }, 'dovetailPinD is too large for the plate'],
@@ -535,3 +578,16 @@ for (const [name, params, message] of cases) {
     }
   });
 }
+
+test('a name unlike any parameter gets no guess', () => {
+  assert.throws(() => rigframe({ footFlare: 0 } as Partial<RigframeParams>), { name: 'DesignError', message: 'footFlare is not a parameter' });
+});
+
+test('a parameter given as undefined is left unset', () => {
+  assert.deepEqual(rigframe({ boxWidth: undefined, nutPocket: undefined, postThin: undefined }).params, rigframe().params);
+});
+
+test("a frame's own params, every one of them settled, build it again", () => {
+  const { params } = rigframe({ postsAlongWidth: 1, splitWidths: [1], splitJoint: 'dovetail' });
+  assert.deepEqual(rigframe(params).params, params);
+});

@@ -6,7 +6,7 @@
  */
 import { cylinder, getBounds, translate, type Shape3D, type ValidSolid } from 'brepjs';
 
-import { defaults, dimsOf, dovetailSpecOf, flagsOf, settle, type RigframeParams } from './config.js';
+import { defaults, dimsOf, dovetailSpecOf, flagsOf, givenParams, settle, type RigframeParams } from './config.js';
 import { dovetailFlare, dovetailJoint } from './dovetail.js';
 import { rigframe, type PlacedPart } from './frame.js';
 import type { Rect, Seam } from './layout.js';
@@ -98,14 +98,15 @@ const BED_GAP = 5;
  */
 export function ladders(params: Partial<RigframeParams> = {}): Ladder[] {
   // The frame has to pass its own checks first.
-  const frame = rigframe(params);
+  const given = givenParams(params);
+  const frame = rigframe(given);
   return LADDERS.filter((l) => l.parameter !== 'dovetailPinClearance' || frame.params.dovetailPinD > 0).map((l) => {
     const rungs: LadderRung[] = [];
     const omitted: { value: number; marks: number; reason: string }[] = [];
     let first: DesignError | undefined;
     l.values.forEach((value, i) => {
       try {
-        rungs.push(rung(params, l, value, i + 1));
+        rungs.push(rung(given, l, value, i + 1));
       } catch (error) {
         if (!(error instanceof DesignError)) throw error;
         first ??= error;

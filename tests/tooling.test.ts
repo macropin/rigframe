@@ -6,8 +6,8 @@
 import './kernel.js';
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -378,6 +378,10 @@ describe('the rigframe command', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+  /** As `run`, whatever it exits with. */
+  const command = (...args: string[]) =>
+    spawnSync(process.execPath, ['--import', './scripts/ts-hooks.mjs', 'src/cli.ts', ...args], { cwd: root, encoding: 'utf8' });
+
   test('bom prints the rows', () => {
     const out = run('bom', '--set', 'postFastening="through"', '--set', 'levels=2');
     assert.match(out, /3 +plate/);
@@ -403,6 +407,74 @@ describe('the rigframe command', () => {
     });
   });
 
+  test('a mistake in the command is reported, not thrown', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rigframe-config-'));
+    const file = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    };
+    const missing = join(dir, 'missing.json');
+    try {
+      // [the command, its exit status, what it says]
+      const cases: readonly (readonly [readonly string[], number, string])[] = [
+        [['bom', '--set', 'boxWdith=300'], 1, 'boxWdith is not a parameter: did you mean boxWidth?'],
+        [['bom', '--set', 'boxWidth=300mm'], 1, 'boxWidth must be a finite number, not "300mm"'],
+        [['bom', '--set', 'boxWidth'], 2, '--set boxWidth: expected key=value'],
+        [['bom', 'levels=2'], 2, 'unexpected levels=2: a parameter is set with --set levels=2'],
+        [['bom', 'export'], 2, 'unexpected export: one command at a time'],
+        [['bon'], 2, 'bon is not a command: see rigframe --help'],
+        [['bom', '--sett', 'levels=2'], 2, "Unknown option '--sett'"],
+        [['bom', '--config', missing], 2, `--config ${missing}: ENOENT: no such file or directory`],
+        [['bom', '--config', file('bad.json', '{bad')], 2, `--config ${join(dir, 'bad.json')}: Expected property name`],
+        [['bom', '--config', file('list.json', '[1]')], 2, `--config ${join(dir, 'list.json')}: expected an object of parameters`],
+        [['export', '--format', 'stp', '--out', dir], 2, '--format stp: expected step, stl or step,stl'],
+        [['export', '--out', join(file('taken', ''), 'out')], 2, `--out ${join(dir, 'taken', 'out')}: ENOTDIR`],
+      ];
+      for (const [args, status, says] of cases) {
+        const { status: got, stdout, stderr } = command(...args);
+        assert.ok(stderr.startsWith(`rigframe: ${says}`), `${args.join(' ')}: ${stderr}`);
+        assert.equal(stderr.trimEnd().split('\n').length, 1, `${args.join(' ')}: one line, no stack`);
+        assert.equal(got, status, args.join(' '));
+        assert.equal(stdout, '');
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('help explains every command and option, and no command at all is a mistake', () => {
+    const { status, stdout } = command('--help');
+    assert.equal(status, 0);
+    for (const word of ['bom', 'export', 'calibrate', 'params', '--config', '--set', '--out', '--format', '--help']) {
+      assert.match(stdout, new RegExp(`^  .*${word}\\b.* {2,}\\w`, 'm'), word);
+    }
+    const none = command();
+    assert.equal(none.status, 2);
+    assert.equal(none.stderr, stdout);
+  });
+
+  test('it runs from any path: with a space in it, or through a link by another name', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rigframe a path '));
+    try {
+      const at = (path: string) => join(dir, path);
+      cpSync(join(root, 'src'), at('src'), { recursive: true });
+      cpSync(join(root, 'package.json'), at('package.json'));
+      symlinkSync(join(root, 'node_modules'), at('node_modules'), 'dir');
+      mkdirSync(at('bin'));
+      symlinkSync(at('src/cli.ts'), at('bin/frame'));
+      for (const path of ['src/cli.ts', 'bin/frame']) {
+        const { status, stdout, stderr } = spawnSync(process.execPath, ['--import', './scripts/ts-hooks.mjs', at(path), 'params'], {
+          cwd: root,
+          encoding: 'utf8',
+        });
+        assert.equal(status, 0, stderr);
+        assert.equal(JSON.parse(stdout || 'null')?.boxWidth, rigframe().params.boxWidth, `${path} says what it was asked`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('a design error is reported, not thrown', () => {
     assert.throws(() => run('bom', '--set', 'levels=2'), (error: { status: number; stderr: string }) => {
       assert.equal(error.status, 1);
@@ -426,7 +498,7 @@ describe('the rigframe command', () => {
       assert.match(said, /3 dots +0\.05 +\(as set\)/);
       assert.match(said, /ladder-snap: dovetailSnap/);
       assert.match(said, /ladder-pin: dovetailPinClearance/);
-      assert.match(run('calibrate', '--set', 'dovetailClearance=0.2', '--format', 'none', '--out', out), /5 squares 0\.5 +left off: dovetailSnap/);
+      assert.match(run('calibrate', '--set', 'dovetailClearance=0.2', '--format', 'stl', '--out', out), /5 squares 0\.5 +left off: dovetailSnap/);
     } finally {
       rmSync(out, { recursive: true, force: true });
     }

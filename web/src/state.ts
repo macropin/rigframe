@@ -21,6 +21,12 @@ export interface Resolved {
   readonly applied: Changes;
 }
 
+/**
+ * What the form starts from: the library's defaults, but with the panels shown, so the
+ * preview has every part the list prints.
+ */
+const start: RigframeParams = { ...defaults, showPanels: true };
+
 const isList = (value: unknown): value is readonly number[] => Array.isArray(value);
 
 /** Equal values: numbers to within rounding, lists item by item. */
@@ -39,14 +45,14 @@ const entries = (changes: Changes) => Object.entries(changes) as [ParamName, Val
 /** Sets a value, or drops it when it is back to its default. */
 export function withValue(changes: Changes, name: ParamName, value: Value): Changes {
   const next = { ...changes };
-  if (value === undefined || same(value, defaults[name])) delete next[name];
+  if (value === undefined || same(value, start[name])) delete next[name];
   else put(next, name, value);
   return next;
 }
 
 /** The frame a set of changes describes: every value, and the switches they set. */
 export function contextOf(applied: Changes): Context {
-  const given: RigframeParams = { ...defaults, ...applied };
+  const given: RigframeParams = { ...start, ...applied };
   // Bay heights set the levels and the height; given as well, they would have to agree.
   const bays = withBays({ bayHeights: given.bayHeights, plateThickness: given.plateThickness });
   const values: RigframeParams = { ...given, levels: bays.levels ?? given.levels, boxHeight: bays.boxHeight ?? given.boxHeight };
@@ -91,13 +97,19 @@ export function resolve(changes: Changes): Resolved {
   return { context, applied };
 }
 
+/** The changes as rigframe() takes them: it leaves the panels out of the assembly unless asked. */
+export function libraryParams(applied: Changes): Changes {
+  const c = contextOf(applied);
+  return c.values.showPanels && editable(fieldOf('showPanels')!, c) ? { ...applied, showPanels: true } : applied;
+}
+
 /**
  * What the worker builds: the changes that apply, in a stable order, without
  * `explodeGap` — the preview spreads the parts itself, so a gap needs no rebuild.
  */
 export function buildParams(applied: Changes): Partial<RigframeParams> {
   return Object.fromEntries(
-    entries(applied)
+    entries(libraryParams(applied))
       .filter(([name]) => name !== 'explodeGap')
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   ) as Partial<RigframeParams>;

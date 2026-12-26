@@ -1,29 +1,26 @@
 /**
  * The fit layer: mating features mate. Each case builds the real production
  * geometry and checks an intersection or difference against what it should be —
- * empty, or an exact volume worked out from the parameters.
+ * empty, or an exact volume worked out from the parameters. The slowest have files
+ * of their own, `fit-*.test.ts`, to run beside this one.
  */
 import './kernel.js';
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { cut, cylinder, drawCircle, drawRectangle, getBounds, isValid, mirror, rotate, translate, unwrap, type Shape3D } from 'brepjs';
+import { cut, cylinder, drawCircle, drawRectangle, getBounds, isValid, mirror, translate, unwrap, type Shape3D } from 'brepjs';
 
-import { calibration } from '../models/calibration.brep.js';
 import {
   boxBetween,
   chamferedSlab,
   chamferedSlabVolume,
   cornerPostProfile,
   defaults,
-  DesignError,
   fuseSolids,
   hexagonOutline,
   isoNut,
   isoScrew,
-  ladderParts,
-  ladders,
   Outline,
   plate,
   platePocket,
@@ -36,23 +33,14 @@ import {
   type Rigframe,
   type RigframeParams,
 } from '../src/index.js';
-import { outside, shared, size, vol } from './metrics.js';
+import { circle, EMPTY, empty, near, nearAll, outside, rod, shared, size, vol } from './metrics.js';
 
-const EMPTY = 1e-6;
-const near = (a: number, b: number, tol = 1e-6) =>
-  assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
-const nearAll = (a: readonly number[], b: readonly number[], tol = 1e-6) => a.forEach((v, i) => near(v, b[i]!, tol));
-const empty = (v: number, what: string) => assert.ok(v < EMPTY, `${what}: ${v} mm³, expected none`);
-
-const circle = (d: number) => (Math.PI * d * d) / 4;
 const hexArea = (af: number) => (Math.sqrt(3) / 2) * af * af;
 /** A cut's overshoot past the face it breaks out of. */
 const EPS = 0.01;
 
 /** The stock plate's footprint in plan: 240 x 165 with R12 corners. */
 const plateOutline = () => drawRectangle(240, 165, 12).translate(120, 82.5);
-
-const rod = (x: number, y: number, d: number, z0: number, h: number): Shape3D => cylinder(d / 2, h, { at: [x, y, z0] });
 
 /** `base` less each tool in turn. */
 function cutWith(base: Shape3D, tools: readonly Shape3D[]): Shape3D {
@@ -640,6 +628,14 @@ describe('head and nut seats', () => {
 // ---------------------------------------------------------------------------
 
 describe('plate edge chamfer', () => {
+  test('it runs round a corner whose radius only just exceeds it', () => {
+    const { plateEdgeChamfer: c } = rigframe().params;
+    const { params, plate } = rigframe({ plateCornerRadius: c + 0.01 });
+    const b = getBounds(plate('bottom'));
+    near(b.xMax, params.boxWidth);
+    near(b.zMax, params.plateThickness);
+  });
+
   // A probe the chamfer's own size in the edge, on the straight front run, whose
   // inner corner lies on the 45° facet — empty when that face is chamfered, the
   // whole probe when the edge is square.
@@ -812,542 +808,6 @@ describe('the thinnest web (minWeb)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Dovetailed seams
-// ---------------------------------------------------------------------------
-
-describe('dovetail seams', () => {
-  const DOVE: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1], splitJoint: 'dovetail', postRebate: 'none' };
-  const frame = rigframe(DOVE);
-  const p = frame.params;
-  const t = p.plateThickness;
-  const seam = frame.seams[0]!.at;
-  const [a, b] = [frame.plate('bottom', 0), frame.plate('bottom', 1)];
-  /** The pins, on the seam as drawn. */
-  const pinsOf = (q: typeof p) =>
-    [-q.dovetailPinOffset, q.dovetailPinOffset].map((o) => cylinder(q.dovetailPinD / 2, q.boxDepth + 2, { at: [seam + o, -1, t / 2], axis: [0, 1, 0] }));
-  // The seam's gap and what follows from it, in a fit loose enough to measure.
-  const LOOSE: Partial<RigframeParams> = { ...DOVE, dovetailClearance: 0.05, dovetailPinClearance: 0.2 };
-  const loose = rigframe(LOOSE);
-  const c = loose.params.dovetailClearance;
-  const [la, lb] = [loose.plate('bottom', 0), loose.plate('bottom', 1)];
-  const moved = (dx: number, dz = 0) => translate(lb, [dx, 0, dz]);
-  // Pulled apart, the flanks close their gap, twice the clearance, at the flank angle.
-  const play = (2 * c) / Math.sin((p.dovetailAngle * Math.PI) / 180);
-  const touches = (v: number, what: string) => assert.ok(v > EMPTY, `${what}: expected them to meet`);
-  const tip = 0.05;
-
-  test('as modelled the halves do not touch', () => {
-    empty(shared(a, b), 'a ∩ b');
-    empty(shared(la, lb), 'a ∩ b, loose');
-  });
-
-  test('line to line, the halves have no play either way', () => {
-    const tight = rigframe({ ...DOVE, dovetailClearance: 0 });
-    const [low, high] = [tight.plate('bottom', 0), tight.plate('bottom', 1)];
-    empty(shared(low, high), 'a ∩ b');
-    for (const by of [tip, -tip]) touches(shared(low, translate(high, [by, 0, 0])), `a ∩ b moved ${by}`);
-  });
-
-  test('pushed together they close the gap, twice the clearance, before meeting', () => {
-    empty(shared(la, moved(-(2 * c - tip))), 'a ∩ b pushed in');
-    touches(shared(la, moved(-(2 * c + tip))), 'a ∩ b pushed past the gap');
-  });
-
-  test('pulled apart the tabs lock on their flanks', () => {
-    const taut = moved(play - tip);
-    empty(shared(la, taut), 'a ∩ b pulled taut');
-    touches(shared(la, moved(play + tip)), 'a ∩ b pulled past the play');
-    // The flanks meet before the pins are pinched.
-    for (const pin of pinsOf(loose.params)) {
-      const centred = translate(pin, [play / 2, 0, 0]);
-      for (const half of [la, taut]) empty(shared(centred, half), 'pin ∩ half pulled taut');
-    }
-  });
-
-  test('the pins pushed in along the seam clear both halves and hold them down', () => {
-    for (const pin of pinsOf(p)) {
-      empty(shared(pin, a), 'pin ∩ a');
-      empty(shared(pin, b), 'pin ∩ b');
-      empty(shared(pin, translate(b, [0, 0, p.dovetailPinClearance - tip])), 'pin ∩ b lifted within the clearance');
-      touches(shared(pin, translate(b, [0, 0, p.dovetailPinClearance + tip])), 'pin ∩ b lifted past it');
-    }
-  });
-
-  test('a pair of pins keeps the seam from folding, where one on its line is a hinge', () => {
-    const angle = 8;
-    /** The high half folded up about the seam line. */
-    const folded = (half: Shape3D) => rotate(half, -angle, { at: [seam, 0, t / 2], axis: [0, 1, 0] });
-    const single = rigframe({ ...DOVE, dovetailPinOffset: 0 });
-    const [hinge] = pinsOf(single.params);
-    for (const half of [single.plate('bottom', 0), folded(single.plate('bottom', 1))]) empty(shared(hinge!, half), 'one pin ∩ the halves, folded');
-    // Midway between where the two halves would have it, each of the pair fouls both.
-    const rise = p.dovetailPinOffset * Math.sin((angle * Math.PI) / 180);
-    const high = folded(b);
-    pinsOf(p).forEach((pin, i) => {
-      const between = translate(pin, [0, 0, ((i === 0 ? -1 : 1) * rise) / 2]);
-      for (const half of [a, high]) touches(shared(between, half), 'a pin of the pair ∩ the halves, folded');
-    });
-  });
-
-  for (const postFastening of ['blind', 'through', 'joiner'] as const) {
-    test(`on their joined post, bolts in, the halves take the pins and lock within the bolts' slack: ${postFastening}`, () => {
-      const joined = rigframe({ ...DOVE, postRebate: 'both', postFastening });
-      const q = joined.params;
-      const halves = [joined.plate('bottom', 0), joined.plate('bottom', 1)];
-      const pins = pinsOf(q);
-      // The joined posts' columns fix where the bolts stand, whatever the halves do.
-      const bolts = joined.fastenerCenters
-        .filter(([x]) => Math.abs(x - seam) < q.postSize)
-        .map(([x, y]) => rod(x, y, q.boltDiameter, 0, t));
-      assert.equal(bolts.length, 4);
-      for (const pin of pins) for (const bolt of bolts) empty(shared(pin, bolt), 'pin ∩ bolt');
-      const posts = joined.placePosts(joined.tierZ(0)).map((post) => post.shape);
-      /** The halves moved `by` apart, about the seam. */
-      const apart = (by: number) => halves.map((half, i) => translate(half, [((i === 0 ? -1 : 1) * by) / 2, 0, 0]));
-      empty(shared(halves[0]!, halves[1]!), 'the halves');
-      for (const half of halves) for (const fixed of [...pins, ...bolts, ...posts]) empty(shared(fixed, half), 'pins, bolts and posts ∩ half');
-      // The plate holes let the halves part by the bolt's clearance; the flanks have met by then.
-      const [low, high] = apart(q.boltClearance);
-      for (const half of [low!, high!]) for (const bolt of bolts) empty(shared(bolt, half), 'bolts ∩ half at the end of their slack');
-      touches(shared(low!, high!), "the flanks, before the bolts' slack is gone");
-    });
-  }
-
-  test('snapped home the ridges hold the halves down, once their faces have closed the gap', () => {
-    // A ridge's faces slope at 30° from the wall, so a gap across them is √3 of lift.
-    const free = 2 * c * Math.sqrt(3);
-    for (const way of [1, -1]) {
-      empty(shared(la, moved(0, way * (free - tip))), 'a ∩ b within the gap');
-      touches(shared(la, moved(0, way * (free + tip))), 'a ∩ b past it');
-    }
-  });
-
-  test('pressing home, the ridges spring past the sockets by the snap, the flanks having met', () => {
-    const plain = rigframe({ ...LOOSE, dovetailSnap: 0 });
-    const low = plain.plate('bottom', 0);
-    /** `half` with its ridges, parted by `by` with the ridges beside a plain wall. */
-    const beside = (by: number) => translate(plain.plate('bottom', 1), [by, 0, 2]);
-    const ridges = unwrap(cut(la, low, { unsafe: true }));
-    const taut = play - 0.001;
-    touches(shared(ridges, beside(taut)), 'the ridges ∩ the wall, pulled taut');
-    empty(shared(low, beside(taut)), 'the tabs without them');
-    // Parted by the snap as well, they would clear.
-    empty(shared(ridges, beside(play + p.dovetailSnap)), 'the ridges ∩ the wall, sprung');
-    touches(shared(ridges, beside(play + p.dovetailSnap - 0.02)), 'the ridges ∩ the wall, not quite sprung');
-  });
-
-  test("each pin's hole is a teardrop, point up", () => {
-    const r = p.dovetailPinD / 2 + p.dovetailPinClearance;
-    // Mid-way along the first tab, the low half's own.
-    const y = 28;
-    for (const x of [seam - p.dovetailPinOffset, seam + p.dovetailPinOffset]) {
-      const probe = (z0: number) => boxBetween(x - tip, y - tip, z0, x + tip, y + tip, z0 + tip);
-      empty(shared(a, probe(t / 2 + r + tip)), 'above a round hole, under the point');
-      near(shared(a, probe(t / 2 + r * Math.SQRT2 + tip)), (2 * tip) ** 2 * tip);
-    }
-  });
-
-  test('the seam is chamfered on both faces', () => {
-    const edge = seam - p.dovetailClearance;
-    const ch = p.dovetailChamfer;
-    // Beside a post pair, where the seam runs straight.
-    const probe = (x0: number, z0: number) => boxBetween(x0, 9, z0, x0 + tip, 10, z0 + tip);
-    empty(shared(a, probe(edge - ch + tip, 0)), 'the chamfer at the bed face');
-    empty(shared(a, probe(edge - ch + tip, t - tip)), 'the chamfer at the top face');
-    near(shared(a, probe(edge - ch + tip, ch)), tip * tip);
-    near(shared(a, probe(edge - ch + tip, t - ch - tip)), tip * tip);
-  });
-
-  test('a crossing grid: no two sub-plates touch', () => {
-    const grid = rigframe({ ...DOVE, postsAlongDepth: 1, splitDepths: [1] });
-    const plates = grid.regions.map((_, i) => grid.plate('bottom', i));
-    for (let i = 0; i < plates.length; i++) {
-      for (let j = i + 1; j < plates.length; j++) empty(shared(plates[i]!, plates[j]!), `sub-plates ${i} ∩ ${j}`);
-    }
-  });
-});
-
-describe('calibration ladders', () => {
-  const all = ladders();
-  const [clearance, , pin] = all;
-  const p = rigframe().params;
-  const t = p.plateThickness;
-  const tip = 0.02;
-  const touches = (v: number, what: string) => assert.ok(v > EMPTY, `${what}: expected them to meet`);
-  const slack = (c: number) => (2 * c) / Math.sin((p.dovetailAngle * Math.PI) / 180);
-
-  test('one for each fit, each running from loose to tight past the default', () => {
-    assert.deepEqual(all.map((l) => [l.name, l.parameter]), [
-      ['clearance', 'dovetailClearance'],
-      ['snap', 'dovetailSnap'],
-      ['pin', 'dovetailPinClearance'],
-    ]);
-    assert.equal(new Set(all.map((l) => l.mark)).size, all.length, 'two ladders are marked alike');
-    for (const l of all) {
-      const values = l.rungs.map((r) => r.value);
-      const tighter = l.parameter === 'dovetailSnap' ? 1 : -1;
-      values.slice(1).forEach((v, i) => assert.ok((v - values[i]!) * tighter > 0, `${l.name}: rung ${i + 2} is no tighter`));
-      assert.deepEqual(l.rungs.map((r) => r.marks), values.map((_, i) => i + 1));
-      const at = values.indexOf(p[l.parameter]);
-      assert.ok(at > 0 && at < values.length - 1, `${l.name}: the default has no rung either side`);
-    }
-  });
-
-  test('every pair goes together, and lies clear of the rest on the bed', () => {
-    for (const l of all) {
-      for (const { halves, marks } of l.rungs) empty(shared(halves[0], halves[1]), `${l.name} rung ${marks}`);
-      const laid = ladderParts(l);
-      assert.equal(laid.length, 2 * l.rungs.length);
-      const bounds = laid.map((part) => getBounds(part.shape));
-      bounds.forEach((b, i) => {
-        near(b.zMin, 0);
-        near(b.zMax, t);
-        assert.ok(b.xMin > -EMPTY && b.yMin > -EMPTY && b.xMax < 180 && b.yMax < 180, `${laid[i]!.name} is off a 180 mm bed`);
-        for (const other of bounds.slice(i + 1)) {
-          const apart = Math.max(other.xMin - b.xMax, b.xMin - other.xMax, other.yMin - b.yMax, b.yMin - other.yMax);
-          assert.ok(apart > 4, `${laid[i]!.name} is ${apart} mm from the next`);
-        }
-      });
-    }
-  });
-
-  test('each carries its marks, cut in the top face', () => {
-    const area = { dot: circle(2.5), square: 2.5 * 2.5, bar: 2.5 * 1.2 };
-    for (const l of all) {
-      for (const { halves, marks } of l.rungs) {
-        for (const half of halves) {
-          const b = getBounds(half);
-          // Past the seam's sockets, the piece is whole but for its marks.
-          const low = half === halves[0];
-          const strip = boxBetween(low ? b.xMin : b.xMax - 7, b.yMin, t - 0.5, low ? b.xMin + 7 : b.xMax, b.yMax, t);
-          near(shared(half, strip), 0.5 * (7 * (b.yMax - b.yMin) - marks * area[l.mark]), 1e-4);
-        }
-      }
-    }
-  });
-
-  test('a clearance rung has the play of its clearance, and nothing else to feel', () => {
-    for (const { value, halves } of clearance!.rungs) {
-      const parted = (by: number) => shared(halves[0], translate(halves[1], [by, 0, 0]));
-      if (slack(value) > tip) empty(parted(slack(value) - tip), `${value}: pulled taut`);
-      touches(parted(slack(value) + tip), `${value}: pulled past its play`);
-      // No ridges: a half lifts straight out, where a snapped one is caught part way.
-      empty(shared(halves[0], translate(halves[1], [0, 0, t / 4])), `${value}: lifted`);
-    }
-  });
-
-  test('a snap rung has its ridges, at the clearance set', () => {
-    for (const c of [p.dovetailClearance, 0.05]) {
-      const { rungs } = ladders({ dovetailClearance: c })[1]!;
-      for (const { value, seam, halves } of rungs) {
-        near(getBounds(halves[0]).xMax, seam + p.dovetailDepth / 2 - c + 2 * c + slack(c) + value);
-        touches(shared(halves[0], translate(halves[1], [0, 0, t / 4])), `${value}: lifted`);
-      }
-    }
-  });
-
-  test('a pin rung takes pins of its clearance and no fatter, clear of the bolts it would have', () => {
-    for (const { value, seam, halves } of pin!.rungs) {
-      const offset = rigframe({ postsAlongWidth: 1, splitWidths: [1], splitJoint: 'dovetail', dovetailPinClearance: value }).params.dovetailPinOffset;
-      const length = getBounds(halves[0]).yMax;
-      for (const x of [seam - offset, seam + offset]) {
-        const rodOf = (d: number) => cylinder(d / 2, length + 2, { at: [x, -1, t / 2], axis: [0, 1, 0] });
-        for (const half of halves) {
-          empty(shared(rodOf(p.dovetailPinD + 2 * value - tip), half), `${value}: pin ∩ half`);
-          touches(shared(rodOf(p.dovetailPinD + 2 * value + tip), half), `${value}: a fatter pin ∩ half`);
-        }
-      }
-    }
-  });
-
-  test('a rung the plate has no room for is left off, and the rest keep their marks', () => {
-    for (const l of all) assert.deepEqual(l.omitted, []);
-    // Every rung of the clearance ladder can be taken on to the next.
-    for (const { value } of clearance!.rungs) {
-      const l = ladders({ dovetailClearance: value })[1]!;
-      assert.ok(l.rungs.length >= 4, `${value}: ${l.rungs.length} rungs`);
-      assert.deepEqual([...l.rungs, ...l.omitted].map((r) => r.marks), [1, 2, 3, 4, 5]);
-    }
-    const [, tall] = ladders({ dovetailClearance: 0.2 });
-    assert.deepEqual(tall!.omitted.map((r) => [r.marks, r.value]), [[5, 0.5]]);
-    assert.match(tall!.omitted[0]!.reason, /^dovetailSnap: the ridge .* is too thick for the plate/);
-    assert.equal(ladderParts(tall!).length, 2 * tall!.rungs.length);
-  });
-
-  test("they are the frame's own: its plate, its tabs and its pins", () => {
-    const thick = ladders({ plateThickness: 10, dovetailDepth: 20 });
-    for (const half of thick[0]!.rungs[0]!.halves) near(getBounds(half).zMax, 10);
-    near(getBounds(thick[0]!.rungs.at(-1)!.halves[0]).xMax - thick[0]!.rungs.at(-1)!.seam, 10);
-    assert.deepEqual(ladders({ dovetailPinD: 0 }).map((l) => l.name), ['clearance', 'snap']);
-    // A frame that can't be built has none, nor one that no rung can be built for.
-    assert.throws(() => ladders({ dovetailAngle: 60, postsAlongWidth: 1, splitWidths: [1], splitJoint: 'dovetail' }), DesignError);
-    assert.throws(() => ladders({ dovetailAngle: 60 }), /dovetailAngle must be over 0/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The whole frame
-// ---------------------------------------------------------------------------
-
-describe('the calibration frame', () => {
-  const frame = rigframe(calibration);
-
-  test('it is the stock frame but for its size, a dovetailed split and a panel', () => {
-    const stock = rigframe().params;
-    const changed = Object.entries(frame.params).flatMap(([name, value]) =>
-      JSON.stringify(value) === JSON.stringify(stock[name as keyof typeof stock]) ? [] : [name],
-    );
-    const size = ['boxWidth', 'boxDepth', 'boxHeight'];
-    const split = ['postsAlongWidth', 'splitWidths', 'splitJoint'];
-    const panel = ['panelSeatsInPosts', 'grooveRight', 'showPanels'];
-    assert.deepEqual(changed.sort(), [...size, ...split, ...panel].sort());
-    for (const name of size as ('boxWidth' | 'boxDepth' | 'boxHeight')[]) assert.ok(frame.params[name] < stock[name] / 2, `${name} is less than half the stock frame's`);
-  });
-
-  test('it has every fit: rebates, a panel in its grooves, and tabs that lock, snap and are pinned', () => {
-    assert.ok(frame.rebateEngagement() > 0, 'posts sunk in the plates');
-    assert.equal(frame.wallRects.length, 1);
-    const [low, high] = [frame.plate('bottom', 0), frame.plate('bottom', 1)];
-    assert.ok(shared(low, translate(high, [1, 0, 0])) > EMPTY, 'the tabs hold the halves together');
-    assert.ok(shared(low, translate(high, [0, 0, 1])) > EMPTY, 'the ridges hold them down');
-    assert.ok(frame.params.dovetailPinD > 0 && frame.params.dovetailPinOffset > 0, 'a pair of pins');
-  });
-
-  test('it takes a thicker plate and the other fastenings', () => {
-    for (const change of [{ plateThickness: 12 }, { postFastening: 'through' }, { postFastening: 'joiner' }] as const) {
-      assert.doesNotThrow(() => rigframe({ ...calibration, ...change }), JSON.stringify(change));
-    }
-  });
-
-  test('no two of its parts overlap', () => {
-    const parts = frame.assembly(0);
-    parts.forEach((a, i) => {
-      for (const b of parts.slice(i + 1)) empty(shared(a.shape, b.shape), `${a.name} ∩ ${b.name}`);
-    });
-  });
-});
-
-describe('the frame', () => {
-  const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
-
-  for (const [label, params] of [
-    ['through', { postFastening: 'through' }],
-    ['through, inverted', { postFastening: 'through', throughBoltInverted: true }],
-    ['joiner', { postFastening: 'joiner' }],
-    ['through, three levels', { postFastening: 'through', levels: 3 }],
-    ['through, corner outset', { postFastening: 'through', cornerPostOutset: 3 }],
-    ['through, split', { postFastening: 'through', ...SPLIT }],
-    ['joiner, split', { postFastening: 'joiner', ...SPLIT }],
-    ['through, split and joined', { postFastening: 'through', ...SPLIT, splitPostsJoined: true }],
-    ['through, thin posts', { postFastening: 'through', postsAlongWidth: 2, intermediatePostStyle: 'thin' }],
-    [
-      'through, thin posts and panels',
-      {
-        postFastening: 'through',
-        postsAlongWidth: 2,
-        intermediatePostStyle: 'thin',
-        plateThickness: 10,
-        panelSeatsInPosts: true,
-        grooveFront: true,
-        panelLip: true,
-        showPanels: true,
-      },
-    ],
-    ['through, grid split', { postFastening: 'through', postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }],
-    ['through, dovetail split', { postFastening: 'through', ...SPLIT, splitJoint: 'dovetail' }],
-    ['through, unequal bays', { postFastening: 'through', bayHeights: [110, 40] }],
-  ] as const) {
-    test(`one rod per column clears every plate and post: ${label}`, () => {
-      empty(rigframe(params as Partial<RigframeParams>).rodClearance(), 'frame ∩ rods');
-    });
-  }
-
-  for (const [label, params] of [
-    ['stock', {}],
-    ['rebated both ends', { postRebate: 'both' }],
-    ['rebated, thin posts', { postRebate: 'both', postsAlongWidth: 2, postsAlongDepth: 1, intermediatePostStyle: 'thin' }],
-    ['rebated, thin posts, walled', { postRebate: 'both', postsAlongWidth: 1, intermediatePostStyle: 'thin', panelSeatsInPosts: true, grooveFront: true }],
-    ['rebated, corners only', { postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 }],
-    ['rebated, two levels', { postRebate: 'both', levels: 2, postFastening: 'through' }],
-    ['rebated, split and joined', { postRebate: 'both', ...SPLIT, splitPostsJoined: true }],
-    ['rebated, dovetail split', { postRebate: 'both', ...SPLIT, splitJoint: 'dovetail' }],
-    ['rebated, walled', { postRebate: 'both', postsAlongWidth: 1, panelSeatsInPosts: true, grooveFront: true, grooveLeft: true }],
-    ['rebated, unequal bays', { postRebate: 'both', postFastening: 'through', bayHeights: [110, 40] }],
-  ] as const) {
-    test(`no post fouls a plate: ${label}`, () => {
-      empty(rigframe(params as Partial<RigframeParams>).postSeating(), 'posts ∩ plates');
-    });
-  }
-
-  // Each rebated end seats its own section post_rebate_depth into a plate.
-  const pilot = circle(4.2);
-  const cornerArea = 20 * 20 - (10 * 10) / 2 - 12 * 12 * (1 - Math.PI / 4) - pilot;
-
-  test('without rebates the posts only butt the plates', () => {
-    empty(rigframe({ postRebate: 'none' }).rebateEngagement(), 'posts inside the plates');
-  });
-
-  test('rebated ends fill their pockets: four corners, both ends, by default', () => {
-    near(rigframe().rebateEngagement(), 8 * cornerArea * 1.5);
-  });
-
-  // A joined pair is two posts wide and as deep as one: 15 for thin, 20 for block.
-  for (const [style, depth] of [['thin', 15], ['block', 20]] as const) {
-    test(`rebated ends fill their pockets: corners and joined ${style} pairs`, () => {
-      const joinedArea = 2 * 20 * depth - 2 * pilot;
-      const frame = rigframe({ postRebate: 'both', ...SPLIT, splitPostsJoined: true, intermediatePostStyle: style });
-      near(frame.rebateEngagement(), (8 * cornerArea + 4 * joinedArea) * 1.5);
-    });
-  }
-
-  test('rebated ends fill their pockets: the minimal example', () => {
-    // Its mid-span posts take the default thin style: 20 wide, 15 deep.
-    const frame = rigframe({ boxWidth: 320, boxDepth: 240, boxHeight: 200, postsAlongWidth: 1, postRebate: 'both' });
-    near(frame.rebateEngagement(), (4 * cornerArea + 2 * (20 * 15 - pilot)) * 2 * 1.5);
-    empty(frame.postSeating(), 'posts ∩ plates');
-  });
-
-  test('a corners-only rebate leaves the intermediates flat-ended', () => {
-    const frame = rigframe({ postRebate: 'both', postRebatePosts: 'corners', postsAlongWidth: 2 });
-    near(frame.rebateEngagement(), 8 * cornerArea * 1.5);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Ridges beside the posts
-// ---------------------------------------------------------------------------
-
-describe('ridges beside the posts (postRebateStyle ridge)', () => {
-  const RIDGE: Partial<RigframeParams> = { postRebateStyle: 'ridge' };
-  const WALLS: Partial<RigframeParams> = {
-    panelSeatsInPosts: true, grooveFront: true, grooveBack: true, grooveLeft: true, grooveRight: true, showPanels: true,
-  };
-  const EDGES: Partial<RigframeParams> = { postsAlongWidth: 1, postsAlongDepth: 1 };
-  const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
-  /** A wedge 1.5 high: its 0.8 crest, and the 45° slope beside it. */
-  const SECTION = 0.8 * 1.5 + (1.5 * 1.5) / 2;
-  /** What stands on the bottom plate's inner face. */
-  const above = (frame: Rigframe) => boxBetween(-1, -1, 8, 241, 166, 8 + frame.params.postRebateRidgeHeight + 1);
-
-  test('two to a corner post, along its side faces, clear of the edge chamfer; the plate is whole under it', () => {
-    const frame = rigframe(RIDGE);
-    // From the 1.5 edge chamfer to the inner chamfer, 10 in, 0.2 off the post's face at 20.
-    assert.equal(frame.ridges.length, 8);
-    nearAll(frame.ridges[0]!.rect, [20.2, 1.5, 22.5, 10]);
-    nearAll(frame.ridges[1]!.rect, [1.5, 20.2, 10, 22.5]);
-    const bottom = frame.plate('bottom');
-    near(shared(bottom, above(frame)), 8 * SECTION * 8.5);
-    near(vol(bottom), vol(rigframe({ postRebate: 'none' }).plate('bottom')) + 8 * SECTION * 8.5);
-    near(getBounds(frame.plate('top')).zMin, -1.5);
-    near(getBounds(frame.plate('top')).zMax, 8);
-  });
-
-  test('each is upright toward its post and falls away from it at 45°, on either plate, whichever way it faces', () => {
-    const frame = rigframe({ ...RIDGE, ...EDGES });
-    const tip = 0.05;
-    for (const { rect: [x0, y0, x1, y1], falls: [fx, fy] } of frame.ridges) {
-      const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
-      /** Whether there is plate `out` from the ridge's upright face and `up` from the plate's. */
-      const solid = (role: 'bottom' | 'top', out: number, up: number) => {
-        const x = fx === 0 ? cx : (fx > 0 ? x0 : x1) + fx * out;
-        const y = fy === 0 ? cy : (fy > 0 ? y0 : y1) + fy * out;
-        const z = role === 'bottom' ? 8 + up : -up;
-        return shared(frame.plate(role), boxBetween(x - tip, y - tip, z - tip, x + tip, y + tip, z + tip)) > EMPTY;
-      };
-      for (const role of ['bottom', 'top'] as const) {
-        assert.ok(solid(role, 0.1, 1.4) && !solid(role, -0.1, 0.1), `upright at its post, on the ${role} plate`);
-        // Along the slope, from the crest down to the foot: just inside it, and just outside.
-        for (const up of [0.3, 0.75, 1.2]) {
-          assert.ok(solid(role, 0.8 + (1.5 - up) - 0.2, up), `inside the slope ${up} up, on the ${role} plate`);
-          assert.ok(!solid(role, 0.8 + (1.5 - up) + 0.2, up), `outside the slope ${up} up, on the ${role} plate`);
-        }
-      }
-    }
-  });
-
-  test('two to a thin post, its inner face left clear', () => {
-    const frame = rigframe({ ...RIDGE, postsAlongWidth: 1 });
-    const own = frame.ridges.slice(8, 10).map((r) => r.rect);
-    nearAll(own[0]!, [107.5, 1.5, 109.8, 15]);
-    nearAll(own[1]!, [130.2, 1.5, 132.5, 15]);
-  });
-
-  test('the ends asked for, at the posts asked for', () => {
-    const base = rigframe({ ...RIDGE, postRebate: 'bottom', postRebatePosts: 'corners', ...EDGES });
-    assert.equal(base.ridges.length, 8, 'the corners only');
-    near(getBounds(base.plate('bottom')).zMax, 9.5);
-    near(getBounds(base.plate('top')).zMin, 0);
-    const tip = rigframe({ ...RIDGE, postRebate: 'top' });
-    near(getBounds(tip.plate('bottom')).zMax, 8);
-    near(getBounds(tip.plate('top')).zMin, -1.5);
-  });
-
-  for (const [label, params] of [
-    ['stock', {}],
-    ['thin posts', EDGES],
-    ['block posts', { ...EDGES, intermediatePostStyle: 'block' }],
-    ['joiner', { ...EDGES, postFastening: 'joiner' }],
-    ['two levels', { ...EDGES, levels: 2, postFastening: 'through', postRebate: 'bottom' }],
-    ['split and joined', SPLIT],
-    ['split pairs', { ...SPLIT, splitPostsJoined: false }],
-    ['a dovetailed grid', { ...EDGES, splitWidths: [1], splitDepths: [1], splitJoint: 'dovetail' }],
-  ] as const) {
-    test(`no post fouls a plate or its ridges, and none sinks into one: ${label}`, () => {
-      const frame = rigframe({ ...RIDGE, ...params } as Partial<RigframeParams>);
-      empty(frame.postSeating(), 'posts ∩ plates');
-      empty(frame.rebateEngagement(), 'posts inside the plates');
-    });
-  }
-
-  for (const [label, params] of [
-    ['panels', {}],
-    ['flush panels', { panelFlush: true }],
-    ['locked panels', { panelLip: true }],
-  ] as const) {
-    test(`every ridge stands inboard of the ${label}`, () => {
-      const frame = rigframe({ ...RIDGE, ...EDGES, ...WALLS, ...params });
-      nearAll(frame.ridges[0]!.rect, [20.2, 5, 22.5, 10]);
-      const others = [...frame.placePlates(0), ...frame.placePosts(frame.tierZ(0))];
-      for (const panel of frame.placePanels(0)) {
-        for (const part of others) empty(shared(panel.shape, part.shape), `${panel.name} ∩ ${part.name}`);
-      }
-    });
-  }
-
-  test('a post turned on its bolt meets its ridges, either way; without them it is free', () => {
-    for (const style of ['ridge', undefined] as const) {
-      const frame = rigframe({ ...EDGES, ...(style ? RIDGE : { postRebate: 'none' }) });
-      const plate = frame.plate('bottom');
-      frame.placePosts(8).forEach((post, i) => {
-        const [x, y] = frame.fastenerCenters[i]!;
-        for (const angle of [-4, 4]) {
-          const v = shared(rotate(post.shape, angle, { at: [x, y, 0], axis: [0, 0, 1] }), plate);
-          if (style) assert.ok(v > EMPTY, `${post.name} turned ${angle}° meets a ridge`);
-          else empty(v, `${post.name} turned ${angle}°`);
-        }
-      });
-    }
-  });
-
-  test('a split pair left unjoined has a ridge at its far sides only, and a crossing none', () => {
-    const pair = rigframe({ ...RIDGE, ...SPLIT, splitPostsJoined: false });
-    assert.equal(pair.ridges.length, 8 + 4);
-    const grid = rigframe({ ...RIDGE, ...EDGES, splitWidths: [1], splitDepths: [1] });
-    assert.equal(grid.ridges.length, 8 + 8);
-  });
-
-  test('on another footprint the ridges stand where the frame does', () => {
-    const frame = rigframe(RIDGE);
-    const deck = plate(frame.plateSpec('top', 0, { width: 280, depth: 200 }));
-    const b = getBounds(deck);
-    near(b.zMin, -1.5);
-    const placed = translate(deck, [-20, -17.5, 162]);
-    for (const post of frame.placePosts(8)) empty(shared(post.shape, placed), `${post.name} ∩ deck`);
-    near(shared(deck, boxBetween(0, 0, -4, 280, 200, 0)), 8 * SECTION * 8.5);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // A plate of another footprint
 // ---------------------------------------------------------------------------
 
@@ -1409,6 +869,14 @@ describe('a plate on another footprint', () => {
     assert.equal(bolts.length, 4);
     for (const half of [a, b]) for (const fixed of [...pins, ...bolts]) empty(shared(fixed, half), 'pins and bolts ∩ deck');
     for (const pin of pins) for (const bolt of bolts) empty(shared(pin, bolt), 'pin ∩ bolt');
+  });
+
+  test('its corners are square, or rounder than the chamfer', () => {
+    const { plateSpec, params } = rigframe();
+    const build = (cornerRadius: number) => plate(plateSpec('top', 0, { width: 260, depth: 185, cornerRadius }));
+    const c = params.plateEdgeChamfer;
+    for (const r of [0, c + 0.01]) near(getBounds(build(r)).xMax, 260);
+    for (const r of [c / 2, c]) assert.throws(() => build(r), { name: 'DesignError', message: /^cornerRadius must exceed edgeChamfer/ }, `${r}`);
   });
 
   test('every post seats in it', () => {

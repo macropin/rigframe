@@ -13,8 +13,10 @@
  * value read as JSON where it parses (numbers, true/false, [1, 2]) and as a string
  * otherwise; a list can leave its brackets off (1,2). Needs the occt-wasm kernel installed beside brepjs.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { compound, exportSTEP, exportSTL, OcctWasmAdapter, registerKernel, unwrap, type AnyShape } from 'brepjs';
@@ -25,7 +27,36 @@ import { rigframe } from './frame.js';
 import { ladderParts, ladders } from './ladder.js';
 import { DesignError } from './params.js';
 
-const USAGE = `usage: rigframe <bom|export|calibrate|params> [--config file.json] [--set key=value ...] [--out dir] [--format step,stl]`;
+const HELP = `usage: rigframe <command> [options]
+
+commands:
+  bom                print the bill of materials
+  export             write every printable part, and how many of each in parts.json
+  calibrate          write the ladders to calibrate a dovetail seam with
+  params             print every parameter, the ones left unset filled in
+
+options:
+  --config <file>    read parameters from a JSON file
+  --set <key=value>  set a parameter, over the file's; once for each
+  --out <dir>        write into this folder (out/export, or out/calibration)
+  --format <list>    write step, stl or both (step,stl)
+  -h, --help         print this`;
+
+const COMMANDS = ['bom', 'export', 'calibrate', 'params'];
+const FORMATS = ['step', 'stl'];
+
+/** A command that can't be run as given, or here: reported by its message alone. */
+class CommandError extends Error {
+  /** What the process exits with: 2 for a mistake in the command. */
+  readonly status: number;
+
+  constructor(message: string, status = 2) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** A `--set` value: JSON where it parses, else the bare string. A list's brackets can be left off. */
 function value(key: string, raw: string): unknown {
@@ -37,15 +68,45 @@ function value(key: string, raw: string): unknown {
   }
 }
 
+/** The parameters in a JSON file. */
+function readConfig(path: string): Record<string, unknown> {
+  let config: unknown;
+  try {
+    config = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new CommandError(`--config ${path}: ${messageOf(error)}`);
+  }
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+    throw new CommandError(`--config ${path}: expected an object of parameters`);
+  }
+  return config as Record<string, unknown>;
+}
+
 function paramsFrom(config: string | undefined, sets: readonly string[]): Partial<RigframeParams> {
-  const params: Record<string, unknown> = config ? JSON.parse(readFileSync(config, 'utf8')) : {};
+  const params = config === undefined ? {} : readConfig(config);
   for (const set of sets) {
     const eq = set.indexOf('=');
-    if (eq < 1) throw new Error(`--set ${set}: expected key=value`);
+    if (eq < 1) throw new CommandError(`--set ${set}: expected key=value`);
     const key = set.slice(0, eq);
     params[key] = value(key, set.slice(eq + 1));
   }
   return params as Partial<RigframeParams>;
+}
+
+function formatsFrom(list: string): ReadonlySet<string> {
+  const formats = list.split(',').map((f) => f.trim());
+  if (!formats.every((f) => FORMATS.includes(f))) throw new CommandError(`--format ${list}: expected step, stl or step,stl`);
+  return new Set(formats);
+}
+
+/** The folder to write into, made if it isn't there. */
+function folder(path: string): string {
+  try {
+    mkdirSync(path, { recursive: true });
+  } catch (error) {
+    throw new CommandError(`--out ${path}: ${messageOf(error)}`);
+  }
+  return path;
 }
 
 type ModuleFactory = (options: Record<string, unknown>) => Promise<unknown>;
@@ -63,7 +124,7 @@ async function loadKernel(): Promise<void> {
     const glue = 'occt-wasm/dist/occt-wasm.js';
     factory = ((await import(glue)) as { default: ModuleFactory }).default;
   } catch {
-    throw new Error('the occt-wasm kernel is not installed: npm install occt-wasm');
+    throw new CommandError('the occt-wasm kernel is not installed: npm install occt-wasm', 1);
   }
   const createModule: ModuleFactory = (options) =>
     factory({ ...options, print: () => {}, printErr: (line: string) => process.stderr.write(`${line}\n`) });
@@ -77,26 +138,45 @@ async function write(out: string, name: string, shape: AnyShape, formats: Readon
   if (formats.has('stl')) await file(`${name}.stl`, unwrap(exportSTL(shape, { binary: true })));
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
-  const { positionals, values } = parseArgs({
-    args: [...argv],
-    allowPositionals: true,
-    options: {
-      config: { type: 'string' },
-      set: { type: 'string', multiple: true, default: [] },
-      out: { type: 'string' },
-      format: { type: 'string', default: 'step,stl' },
-      help: { type: 'boolean', short: 'h' },
-    },
-  });
-  const [command] = positionals;
-  if (values.help || !command) {
-    console.log(USAGE);
-    return command ? 0 : 2;
+/** The command line, read: `parseArgs` refuses an option it isn't given here. */
+function parse(argv: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      options: {
+        config: { type: 'string' },
+        set: { type: 'string', multiple: true, default: [] },
+        out: { type: 'string' },
+        format: { type: 'string', default: 'step,stl' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+  } catch (error) {
+    // Without its advice on arguments that start with a dash: no command takes one.
+    throw new CommandError(messageOf(error).replace(/\. To specify a positional argument.*/s, ''));
   }
-  const params = paramsFrom(values.config, values.set ?? []);
+}
+
+export async function main(argv: readonly string[]): Promise<number> {
+  const { positionals, values } = parse(argv);
+  const [command, extra] = positionals;
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
+  if (command === undefined) {
+    console.error(HELP);
+    return 2;
+  }
+  if (!COMMANDS.includes(command)) throw new CommandError(`${command} is not a command: see rigframe --help`);
+  if (extra !== undefined) {
+    const instead = extra.includes('=') ? `a parameter is set with --set ${extra}` : 'one command at a time';
+    throw new CommandError(`unexpected ${extra}: ${instead}`);
+  }
+  const formats = formatsFrom(values.format);
+  const params = paramsFrom(values.config, values.set);
   const frame = rigframe(params);
-  const formats = new Set((values.format ?? '').split(',').map((f) => f.trim()));
 
   if (command === 'params') {
     console.log(JSON.stringify(frame.params, null, 2));
@@ -111,9 +191,8 @@ export async function main(argv: readonly string[]): Promise<number> {
     return 0;
   }
   if (command === 'export') {
+    const out = folder(values.out ?? 'out/export');
     await loadKernel();
-    const out = values.out ?? 'out/export';
-    mkdirSync(out, { recursive: true });
     const parts = printableParts(frame);
     for (const part of parts) {
       await write(out, part.name, part.shape, formats);
@@ -124,34 +203,43 @@ export async function main(argv: readonly string[]): Promise<number> {
     console.log(`${parts.length} part(s) -> ${out}/`);
     return 0;
   }
-  if (command === 'calibrate') {
-    await loadKernel();
-    const out = values.out ?? 'out/calibration';
-    mkdirSync(out, { recursive: true });
-    for (const ladder of ladders(params)) {
-      const name = `ladder-${ladder.name}`;
-      await write(out, name, compound(ladderParts(ladder).map((part) => part.shape)), formats);
-      console.log(`${name}: ${ladder.parameter}, loosest first`);
-      const key = (marks: number, value: number) => `  ${marks} ${`${ladder.mark}${marks === 1 ? '' : 's'}`.padEnd(8)}${value}`;
-      for (const { marks, value } of ladder.rungs) {
-        console.log(key(marks, value) + (value === frame.params[ladder.parameter] ? '  (as set)' : ''));
-      }
-      for (const { marks, value, reason } of ladder.omitted) console.log(`${key(marks, value)}  left off: ${reason}`);
+  // calibrate
+  const out = folder(values.out ?? 'out/calibration');
+  await loadKernel();
+  for (const ladder of ladders(params)) {
+    const name = `ladder-${ladder.name}`;
+    await write(out, name, compound(ladderParts(ladder).map((part) => part.shape)), formats);
+    console.log(`${name}: ${ladder.parameter}, loosest first`);
+    const key = (marks: number, value: number) => `  ${marks} ${`${ladder.mark}${marks === 1 ? '' : 's'}`.padEnd(8)}${value}`;
+    for (const { marks, value } of ladder.rungs) {
+      console.log(key(marks, value) + (value === frame.params[ladder.parameter] ? '  (as set)' : ''));
     }
-    console.log(`Ladders -> ${out}/. Print them in this order: see docs/calibration.md.`);
-    return 0;
+    for (const { marks, value, reason } of ladder.omitted) console.log(`${key(marks, value)}  left off: ${reason}`);
   }
-  console.error(USAGE);
-  return 2;
+  console.log(`Ladders -> ${out}/. Print them in this order: see docs/calibration.md.`);
+  return 0;
+}
+
+/** Whether Node was started on this file: by any path to it, through a link or without its extension. */
+function invoked(): boolean {
+  const [, script] = process.argv;
+  if (script === undefined) return false;
+  try {
+    const started = createRequire(import.meta.url).resolve(script);
+    return realpathSync(started) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false; // not a file: `node -e`, say
+  }
 }
 
 // Run when invoked as a command, not when imported.
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('/rigframe')) {
+if (invoked()) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(error instanceof DesignError ? `rigframe: ${error.message}` : error);
-      process.exit(1);
+      const known = error instanceof DesignError || error instanceof CommandError;
+      console.error(known ? `rigframe: ${error.message}` : error);
+      process.exit(error instanceof CommandError ? error.status : 1);
     },
   );
 }

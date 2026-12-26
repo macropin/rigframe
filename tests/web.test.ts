@@ -1,9 +1,9 @@
 /**
  * The web layer: the configurator's form (web/src/schema.ts) and the state and
  * link it keeps (web/src/state.ts), without a browser or a kernel. Every parameter
- * rigframe() takes has one field, at the library's default and within its range;
- * a link round-trips and a hand-edited one is tidied; only what applies to the
- * frame as it stands is built and linked.
+ * rigframe() takes has one field, which starts at the library's default, but with
+ * the panels shown, and within its range; a link round-trips and a hand-edited one
+ * is tidied; only what applies to the frame as it stands is built and linked.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { describe, test } from 'node:test';
 
 import { DesignError, defaults, isoSizes, rigframe, settle, type RigframeParams } from '../src/index.js';
 import { fields, groups } from '../web/src/schema.js';
-import { buildParams, decode, encode, formatNumber, resolve, type Changes } from '../web/src/state.js';
+import { buildParams, decode, encode, formatNumber, resolve, withValue, type Changes } from '../web/src/state.js';
 
 describe('the form', () => {
   test('has one field for every parameter rigframe() takes', () => {
@@ -44,7 +44,7 @@ describe('the form', () => {
     }
   });
 
-  test("starts every field at the library's default, within its range", () => {
+  test("takes the library's default in every field, within its range", () => {
     const settled = settle(defaults);
     for (const field of fields) {
       const value = defaults[field.name];
@@ -180,6 +180,23 @@ describe('the state', () => {
     const { applied } = resolve({ explodeGap: 80, boxWidth: 300 });
     assert.equal(encode(applied), 'boxWidth=300&explodeGap=80');
     assert.deepEqual(buildParams(applied), { boxWidth: 300 });
+  });
+
+  test('the preview places the panels the list prints, unless they are hidden', () => {
+    const walls: Changes = { panelSeatsInPosts: true, grooveFront: true, grooveLeft: true };
+    const shown = resolve(walls);
+    assert.equal(shown.context.values.showPanels, true, 'the switch starts on');
+    assert.deepEqual(buildParams(shown.applied), { ...walls, showPanels: true });
+    // As the link has it, on is the default and off the change.
+    assert.equal(encode(shown.applied), 'panelSeatsInPosts=true&grooveFront=true&grooveLeft=true');
+    assert.deepEqual(decode(`#${encode(shown.applied)}&showPanels=true`), walls);
+    const hidden = resolve(withValue(walls, 'showPanels', false));
+    assert.equal(buildParams(hidden.applied).showPanels, false);
+    assert.deepEqual(decode(`#${encode(hidden.applied)}`), { ...walls, showPanels: false });
+    // With no panel there is nothing to place: neither built nor linked.
+    for (const changes of [{}, { grooveFront: true }, { panelSeatsInPosts: true }, { showPanels: false }]) {
+      assert.ok(!('showPanels' in buildParams(resolve(changes).applied)), JSON.stringify(changes));
+    }
   });
 
   test('what is built fails the same checks rigframe() makes', () => {

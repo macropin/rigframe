@@ -66,7 +66,7 @@ test-layout: node_modules
 
 ## test-fit: mating features fit (panels, posts, fasteners, bridging, chamfers)
 test-fit: node_modules
-	$(TEST) tests/fit.test.ts
+	$(TEST) tests/fit*.test.ts
 
 ## test-tooling: bill of materials, printable parts and the rigframe command
 test-tooling: node_modules
@@ -122,8 +122,8 @@ web-build: node_modules
 	npx tsc -p web
 	npx vite build web
 
-## all: typecheck, test, verify, build and the examples
-all: typecheck test verify build examples
+## all: typecheck, test, verify, build, the examples and the configurator, as CI does
+all: typecheck test verify build examples web-build
 
 ## clean: remove generated output (keeps the media/ previews)
 clean:

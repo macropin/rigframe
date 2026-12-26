@@ -20,7 +20,7 @@
 import { isoNut, isoScrew, isoSizes, isoWasher } from './iso.js';
 import { snapHeight, widestPinOffset, type DovetailSpec } from './dovetail.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';
-import { check } from './params.js';
+import { check, DesignError } from './params.js';
 import type { RidgeSpec } from './ridges.js';
 
 /** How each post column is fastened to the plates. */
@@ -435,14 +435,83 @@ export interface Flags {
 /** The parameters that take a list. */
 export const listParams: readonly string[] = Object.entries(defaults).flatMap(([name, value]) => (Array.isArray(value) ? [name] : []));
 
-/** Refuses a list parameter given as anything else, as a config file or a script might. */
-export function checkLists(params: Partial<RigframeParams>): void {
-  for (const [name, value] of Object.entries(params)) {
-    check(
-      !listParams.includes(name) || Array.isArray(value),
-      `${name} must be a list, in square brackets, not ${JSON.stringify(value)}`,
-    );
+type OptionalParam = {
+  [K in keyof RigframeParams]-?: undefined extends RigframeParams[K] ? K : never;
+}[keyof RigframeParams];
+
+/** The parameters `defaults` leaves out: looked up or derived when unset, each a number. */
+const optionalParams: Record<OptionalParam, 'number'> = {
+  postThin: 'number',
+  postRebateClearance: 'number',
+  postHoleDiameter: 'number',
+  counterboreDiameter: 'number',
+  counterboreDepth: 'number',
+  washerDiameter: 'number',
+  washerThickness: 'number',
+  tieRodClearance: 'number',
+  nutAcrossFlats: 'number',
+  nutPocketDepth: 'number',
+  joinerAcrossFlats: 'number',
+  joinerClearance: 'number',
+  panelGrooveClearance: 'number',
+  panelLipSize: 'number',
+  dovetailPinClearance: 'number',
+  dovetailPinOffset: 'number',
+};
+
+/** What each parameter takes, by its name. */
+const paramTypes: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(defaults).map(([name, value]) => [name, Array.isArray(value) ? 'list' : typeof value] as const),
+  ...Object.entries(optionalParams),
+]);
+
+/**
+ * The parameters given, those given as undefined left unset. Refuses a name no parameter has
+ * and a value of the wrong type, as a config file or a script might give. The parameters that
+ * take one of a few words are left to `validate()`, which lists them.
+ */
+export function givenParams(params: Partial<RigframeParams>): Partial<RigframeParams> {
+  const given = Object.entries(params).filter(([, value]) => value !== undefined);
+  for (const [name, value] of given) {
+    const type = paramTypes.get(name);
+    if (type === undefined) {
+      const meant = nearestParam(name);
+      throw new DesignError(`${name} is not a parameter${meant ? `: did you mean ${meant}?` : ''}`);
+    }
+    if (type === 'number') check(Number.isFinite(value), `${name} must be a finite number, not ${shown(value)}`);
+    if (type === 'boolean') check(typeof value === 'boolean', `${name} must be true or false, not ${shown(value)}`);
+    if (type === 'list') {
+      check(Array.isArray(value), `${name} must be a list, in square brackets, not ${shown(value)}`);
+      check((value as unknown[]).every(Number.isFinite), `${name} must be a list of numbers, not ${shown(value)}`);
+    }
   }
+  return Object.fromEntries(given) as Partial<RigframeParams>;
+}
+
+/** A value as a message shows it. */
+function shown(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(shown).join(',')}]`;
+  return typeof value === 'string' || typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+/** The parameter a misspelt name is likeliest to be: the nearest, at most two letters out in any case. */
+function nearestParam(name: string): string | undefined {
+  const apart = [...paramTypes.keys()].map((param) => ({ param, by: lettersApart(name.toLowerCase(), param.toLowerCase()) }));
+  const nearest = apart.reduce((a, b) => (b.by < a.by ? b : a));
+  return nearest.by <= 2 ? nearest.param : undefined;
+}
+
+/** How many letters have to be added, dropped or changed to turn one word into another. */
+function lettersApart(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 0; i < a.length; i++) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j++) {
+      next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + (a[i] === b[j] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[b.length]!;
 }
 
 /**

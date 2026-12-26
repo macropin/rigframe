@@ -1,8 +1,11 @@
 /**
  * What the suite measures of a shape, and the comparisons it makes.
  */
+import assert from 'node:assert/strict';
+
 import {
   cut,
+  cylinder,
   getBounds,
   getSolids,
   intersect,
@@ -73,3 +76,22 @@ export function size(shape: Shape3D): [number, number, number] {
   const b = getBounds(shape);
   return [b.xMax - b.xMin, b.yMax - b.yMin, b.zMax - b.zMin];
 }
+
+/** A volume under this is none, mm³. */
+export const EMPTY = 1e-6;
+
+/** Asserts that a is b, to a relative tolerance. */
+export const near = (a: number, b: number, tol = 1e-6) =>
+  assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≈ ${b}`);
+
+/** `near`, item by item. */
+export const nearAll = (a: readonly number[], b: readonly number[], tol = 1e-6) => a.forEach((v, i) => near(v, b[i]!, tol));
+
+/** Asserts that a volume is none. */
+export const empty = (v: number, what: string) => assert.ok(v < EMPTY, `${what}: ${v} mm³, expected none`);
+
+/** Area of a circle by its diameter. */
+export const circle = (d: number) => (Math.PI * d * d) / 4;
+
+/** An upright rod at [x, y], from z0. */
+export const rod = (x: number, y: number, d: number, z0: number, h: number): Shape3D => cylinder(d / 2, h, { at: [x, y, z0] });

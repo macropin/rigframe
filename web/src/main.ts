@@ -17,7 +17,7 @@ import {
   type SplitsField,
   type ToggleField,
 } from './schema.js';
-import { buildParams, decode, encode, formatNumber as format, resolve, same, withValue, type Changes, type Resolved, type Value } from './state.js';
+import { buildParams, decode, encode, formatNumber as format, libraryParams, resolve, same, withValue, type Changes, type Resolved, type Value } from './state.js';
 import type { FrameParams, PrintableInfo, Request, WorkerMessage } from './protocol.js';
 import { Viewer } from './viewer.js';
 
@@ -959,8 +959,9 @@ ui.copy.addEventListener('click', async () => {
 
 // The parameters as rigframe() takes them, for code or `rigframe export --config`.
 ui.saveJson.addEventListener('click', () => {
+  const params = libraryParams(resolved.applied);
   const applied = Object.fromEntries(
-    groups.flatMap((g) => g.fields).flatMap((f) => (resolved.applied[f.name] === undefined ? [] : [[f.name, resolved.applied[f.name]]])),
+    groups.flatMap((g) => g.fields).flatMap((f) => (params[f.name] === undefined ? [] : [[f.name, params[f.name]]])),
   );
   save(new Blob([`${JSON.stringify(applied, null, 2)}\n`], { type: 'application/json' }), 'frame.json');
   setStatus('done', 'Saved frame.json.');

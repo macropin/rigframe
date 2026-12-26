@@ -25,11 +25,11 @@ import {
 } from 'brepjs';
 
 import {
-  checkLists,
   defaults,
   dimsOf,
   dovetailSpecOf,
   flagsOf,
+  givenParams,
   layoutSpecOf,
   panelSpecOf,
   ridgeSpecOf,
@@ -235,8 +235,7 @@ function sharedVolume(a: Shape3D, b: Shape3D): number {
  */
 
 export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
-  checkLists(params);
-  const p = settle({ ...defaults, ...withBays(params) });
+  const p = settle({ ...defaults, ...withBays(givenParams(params)) });
   const f = flagsOf(p);
   const d = dimsOf(p, f);
   validate(p, f, d);
