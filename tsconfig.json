@@ -1,6 +1,6 @@
 {
-  // Type-checks everything: the library, its tests, the models the brep CLI runs and
-  // the examples. Nothing is emitted from here; tsconfig.build.json builds dist/.
+  // Type-checks everything: the library, its tests, the models the brep CLI runs, the
+  // scripts and the examples. Nothing is emitted from here; tsconfig.build.json builds dist/.
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
@@ -20,5 +20,5 @@
     // resolves to the built dist/, and here to its source, so type-checking needs no build.
     "paths": { "rigframe": ["./src/index.ts"] }
   },
-  "include": ["src", "tests", "models", "examples"]
+  "include": ["src", "tests", "models", "scripts", "examples"]
 }

@@ -1,40 +1,161 @@
-# Rigframe for brepjs
+# Rigframe
 
-**The parametric frame system for 3D-printed enclosures, as a brepjs library. For go-boxes,
-battery boxes and black-box builds.**
+**Design a 3D-printed enclosure in a few lines of code. Print it without supports, then bolt it
+together.**
 
-![The stock frame: two rounded-corner plates joined by four bolted corner posts whose rounded outer faces follow the plate corners](media/assembled.png)
+[![CI](https://github.com/macropin/rigframe/actions/workflows/ci.yml/badge.svg)](https://github.com/macropin/rigframe/actions/workflows/ci.yml)
+[![Licence: BSD 3-Clause](https://img.shields.io/badge/licence-BSD--3--Clause-4682b4)](LICENSE)
+[![Built on brepjs](https://img.shields.io/badge/built%20on-brepjs-4682b4)](https://github.com/andymai/brepjs)
 
-Rigframe generates the structural skeleton of a rigid enclosure — two horizontal plates joined by
-bolted vertical posts — together with optional panels that close the frame into a box. It is a
-library for [brepjs](https://github.com/andymai/brepjs) projects, and every part it builds is exact
-B-rep geometry.
+**[Design your box in the browser →](https://macropin.github.io/rigframe/)** Nothing to install.
 
-The system is frame-first: the load-bearing structure (plates and posts) is independent of the skin
-(panels), so one set of parameters builds a bare open frame, a partly clad one, or a closed box.
+![Three boxes on a bench, each of charcoal plates on blue posts: a long one closed with grey panels, a tall one with a shelf, and in front a low one whose oversized deck carries two device windows and vent grids, its two halves joined by a dovetail seam](media/hero.png)
 
-<details>
-<summary><b>Contents</b></summary>
+Rigframe is a parametric frame system: plates held apart by bolted posts, with panels wherever you
+want a wall. Give it a size, and it works out the rest, down to the counterbores, the panel grooves
+and the length of every screw. It is made for radio go-boxes, battery boxes and black-box builds,
+and just as happy to house a one-off electronics project.
 
-- [Quick start](#quick-start)
-- [What you can build](#what-you-can-build)
-- [Features](#features)
-- [Bill of materials and export](#bill-of-materials-and-export)
-- [Configurator](#configurator)
-- [This repository](#this-repository)
-- [Further reading](#further-reading)
+**[Quick start](#quick-start)** · **[Configurator](#design-it-in-the-browser)** ·
+**[Features](docs/features.md)** · **[Documentation](#documentation)**
 
-</details>
+## One system, many boxes
+
+All four come from the same library, each built by the code below it.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+![The stock frame: two plates on four rounded corner posts, a screw head flush in each corner of the top plate](media/hero-open.png)
+
+**An open frame**, to mount things in and reach them from any side.
+
+```ts
+rigframe()
+```
+
+</td>
+<td width="50%" valign="top">
+
+![A low frame under an oversized deck with rounded corners, two device windows and a vent grid behind each, split at mid-width in a dovetail seam](media/hero-deck.png)
+
+**Your own deck**, with windows, vents and mounts cut where you want them, and split to fit the
+print bed. [See its code →](examples/custom-deck/)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+![A tall bay under a short one, a shelf between them, with panels on the left and back](media/hero-shelves.png)
+
+**Shelves**, evenly spaced or each bay to its own height.
+
+```ts
+rigframe({
+  bayHeights: [130, 60],
+  postFastening: 'through',
+  postRebate: 'bottom',
+  showPanels: true,
+  panelSeatsInPosts: true,
+  panelGrooveDepth: 3,
+  grooveLeft: true,
+  grooveBack: true,
+})
+```
+
+</td>
+<td width="50%" valign="top">
+
+![A long box closed on every side by grey panels, with an extra post halfway along the front](media/hero-enclosed.png)
+
+**A closed box**, panelled on as many sides as you like.
+
+```ts
+rigframe({
+  boxWidth: 320,
+  boxDepth: 200,
+  boxHeight: 140,
+  postsAlongWidth: 1,
+  showPanels: true,
+  panelSeatsInPosts: true,
+  grooveFront: true,
+  grooveBack: true,
+  grooveLeft: true,
+  grooveRight: true,
+})
+```
+
+</td>
+</tr>
+</table>
+
+## How it goes together
+
+![The closed box pulled apart: the top plate lifted off six grooved posts, six grey panels slid out from between them, the bottom plate with a shallow pocket for each post, and a socket cap screw above and below every post](media/hero-exploded.png)
+
+The frame carries the load, and the panels are only skin. Each post seats in a shallow pocket that
+stops it turning, and takes a screw through each plate. The panels are held in grooves all round,
+so they need no fasteners of their own.
+
+| To | Set |
+| --- | --- |
+| Wall in any side | `panelSeatsInPosts`, with `grooveFront`, `grooveBack`, `grooveLeft` or `grooveRight` ([panels](docs/features.md#wall-panels)) |
+| Stiffen a long side | `postsAlongWidth`, `postsAlongDepth` ([posts](docs/features.md#intermediate-posts)) |
+| Clamp it top to bottom, one rod per column | `postFastening: 'through'` ([fasteners](docs/features.md#pass-through-fasteners)) |
+| Add shelves, on those rods | `levels` or `bayHeights` ([levels](docs/features.md#multiple-levels)) |
+| Change the screw size | `boltDiameter` ([fasteners](docs/features.md#fasteners)) |
+| Fit a smaller print bed | `splitWidths`, `splitDepths`, `splitJoint: 'dovetail'` ([split plates](docs/features.md#split-plates)) |
+
+There is plenty more, all optional: see [every feature](docs/features.md) and
+[every parameter](docs/parameters.md).
+
+## Why Rigframe
+
+- **Designed to print without supports.** Every part has a flat face for the bed, and the roof of a
+  recess that prints face down is stepped so that a slicer can bridge it.
+- **Bigger than your printer.** Split a plate, and its halves press together along a dovetail seam,
+  locked by pins and tied by the posts. [Test pieces](docs/calibration.md) find the fit on your
+  printer first.
+- **Standard metric hardware.** Holes, counterbores and nut pockets come from the ISO tables, and
+  the bill of materials says which screws to buy.
+- **Mistakes caught before they are plastic.** A groove that would break into a bolt hole is refused
+  before anything is built, with the parameter to change named.
+- **Real CAD geometry.** Every part is an exact solid: STEP for your CAD program, STL for your
+  slicer.
+- **Yours to build on.** It is a library, not a template. Swap a plate for your own, and place your
+  cutouts [against the frame's own layout](docs/library.md#custom-parts).
 
 ## Quick start
 
-In a brepjs project:
+You need [Node](https://nodejs.org) 24 or newer.
 
 ```bash
 npm install github:macropin/rigframe brepjs occt-wasm brepjs-cad
 ```
 
-A part module the `brep` CLI, from `brepjs-cad`, verifies and exports:
+**Export a frame**, every part as STEP and STL, turned the way it prints:
+
+```bash
+npx rigframe export --set boxWidth=300 --set boxDepth=200 --set boxHeight=150 --out parts
+```
+
+**Get the shopping list** for it:
+
+```bash
+npx rigframe bom --set boxWidth=300 --set boxDepth=200 --set boxHeight=150
+```
+
+```
+Bill of materials:
+  Qty  Part   Notes
+    2  plate  top & bottom
+    4  post   rounded corners
+    8  bolt   M5 × 16 socket cap screw, 2 per column (the bore takes up to 17.5 mm under the head)
+```
+
+**Or build on it in code**, in a [brepjs](https://github.com/andymai/brepjs) part:
 
 ```ts
 // src/frame.brep.ts
@@ -49,135 +170,64 @@ export default () => frame.plate('bottom');
 npx brep export src/frame.brep.ts --step --stl
 ```
 
-`rigframe(params)` takes any of the [parameters](docs/parameters.md), validates them, and returns
-the frame: its layout, every part (`plate`, `post`, …), the parts placed in the assembly
-(`assembly()`), the bill of materials and the checks that the parts fit. See the
-[library guide](docs/library.md).
+The [library guide](docs/library.md) goes on from here.
 
-## What you can build
+## Design it in the browser
 
-| Fully enclosed | Stacked levels | A custom deck |
-| --- | --- | --- |
-| ![A panel seated in every edge](media/flush-enclosed.png) | ![Two bays with a middle shelf and per-bay panels](media/multilevel-shelf.png) | ![An oversized deck with device windows and vents on a split frame](examples/custom-deck/media/assembled.png) |
-| Any subset of the four walls, the panels seated in the posts | `levels` equal bays, or `bayHeights` unequal ones, on one tie-rod per column | Your own top plate, carrying the frame's columns, rebates and seams — [example](examples/custom-deck/) |
+[![The configurator: a form of sliders for the box's size and levels beside a 3D preview of a closed box](media/configurator.png)](https://macropin.github.io/rigframe/)
 
-The motivating uses are ham radio go-boxes, black boxes and hard-case builds, LiFePO4 battery
-boxes, and the small project enclosure a one-off electronics build ends up in; nothing in the
-geometry is specific to any of them. Two whole builds use it as a library:
+Rather not write code? **[Open the configurator](https://macropin.github.io/rigframe/)**. It has a field
+for every parameter, a live 3D preview, the bill of materials, and an STL and STEP download for each
+part. Nothing is uploaded: the frame is built in your browser. A design rides in its link, so you can
+bookmark it or send it to someone. [More about it](docs/configurator.md).
 
-- [Rigframe twin](https://github.com/macropin/rigframe-twin): a radio go box, with two transceivers
-  in the deck, a battery tray, a second frame in the case lid and a bill of materials.
-- [Rigframe LF280K battery](https://github.com/macropin/rigframe-lf280k-battery): a rugged 4S
-  LiFePO4 battery, its four cells clamped into a pack seated in pockets in a two-bay box, the BMS
-  in the bay above and an Anderson SB175 under the lid.
+## Projects using Rigframe
 
-## Features
+Whole designs, each with Rigframe as a library:
 
-Every feature is optional and parametric; [features.md](docs/features.md) has each in detail, with
-renders.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-- **Plates** with rounded corners and an outer-edge chamfer on either face, counterbored bolt holes
-  or hex nut pockets, panel grooves and post rebates.
-- **Corner posts** rounded to follow the plate, with a chamfered inner corner and columns that can
-  move outboard (`cornerPostOutset`).
-- **Intermediate posts** along any edge: thin, reaching in no further than the corners so the box
-  holds more, and still seating its panels; or stiffer blocks.
-- **Fasteners** sized together from ISO tables for `boltDiameter`: blind bolts, one pass-through
-  tie-rod per column (optionally inverted), or two cap bolts meeting a hex joiner; optionally a
-  washer under every head.
-- **Multiple levels**: N+1 plates and N tiers, in equal bays or `bayHeights` of your own.
-- **Post rebates**: each post end seated in a pocket cut to its own outline, or held between thin
-  ridges that stop it turning.
-- **Split plates** for small print beds, the seam post joined into one part spanning the seam or
-  doubled into a touching pair, the seam butted or dovetailed.
-- **Calibration ladders** for the dovetail's press fit, cut from your frame's own seam:
-  [calibrate it](docs/calibration.md) before printing plates.
-- **A calibration frame**: a frame in miniature, at the default fits, to
-  [try them all](docs/calibration.md#the-calibration-frame) before a full-size one.
-- **Bridging** of the unsupported roof of every recess that prints facing the bed.
-- **Wall panels** seated in full grooves in the posts and plates, sized from the groove, optionally
-  flush with the edge, or locked into the posts by a lip at each end.
-- **Validation** that fails loudly, naming the parameter, before anything is built.
-- **A bill of materials and per-part export**, computed from the same layout as the geometry.
+[![A closed charcoal box with grey panels, a red Anderson connector and a rating plate reading 12.8 V, 280 Ah, and hand grabs in its sides](https://raw.githubusercontent.com/macropin/rigframe-lf280k-battery/main/media/hero.png)](https://github.com/macropin/rigframe-lf280k-battery)
 
-## Bill of materials and export
+**[Rigframe LF280K battery](https://github.com/macropin/rigframe-lf280k-battery)**, a rugged 4S
+LiFePO4 battery: the cells clamped in the lower bay, the BMS above.
+[Explore it in 3D →](https://macropin.github.io/rigframe-lf280k-battery/)
 
-```bash
-npx rigframe bom --set postFastening=through --set levels=2
-```
+</td>
+<td width="50%" valign="top">
 
-```
-Bill of materials:
-  Qty  Part   Notes
-    3  plate  bottom + 1 middle + top
-    8  post   rounded corners
-    4  rod    M5 long bolt or threaded rod, 1 per column, at least 165 mm under the head (to the nut's outer face)
-    4  nut    M5 hex nut, 1 per column
-```
+[![A radio go box with its lid frame closed over the deck, a duct rising from each radio window](https://raw.githubusercontent.com/macropin/rigframe-twin/main/media/case-assembled.png)](https://github.com/macropin/rigframe-twin)
 
-`rigframe export` writes every distinct printable part as STEP and STL, each in its print
-orientation, with a `parts.json` of what to print and how many. Parts are taken from the placed
-geometry, so a post grooved for a panel is exported grooved. Exporting another frame into the same
-folder removes the last one's parts.
+**[Rigframe twin](https://github.com/macropin/rigframe-twin)**, a radio go box: two transceivers
+face up in the deck, and a second frame in the case lid.
+[Explore it in 3D →](https://macropin.github.io/rigframe-twin/)
 
-`rigframe calibrate` writes the test pieces to [calibrate a dovetail seam](docs/calibration.md) with.
+</td>
+</tr>
+</table>
 
-## Configurator
+Made something with it? [Open an issue](https://github.com/macropin/rigframe/issues) and share it.
 
-A page that designs a frame in the browser, in [web/](web/): a form for every parameter, grouped as
-in [parameters.md](docs/parameters.md) and showing only those that apply; a 3D preview of the
-assembly, together or exploded; and every printable part to download as STL or STEP, with the bill
-of materials. A parameter combination that fails a check shows its message by the form instead of
-a preview. The frame is built in the browser, by this library, so nothing is uploaded. The
-parameters ride in the link, and *Save frame.json* writes them for `rigframe export --config`.
+## Documentation
 
-```bash
-make web
-```
+| Guide | What it covers |
+| --- | --- |
+| [Features](docs/features.md) | What each feature does, with pictures |
+| [Parameters](docs/parameters.md) | Every parameter and its default |
+| [Library guide](docs/library.md) | The API, custom parts and recipes |
+| [Configurator](docs/configurator.md) | Designing a frame in the browser |
+| [Calibration](docs/calibration.md) | Finding the fits on your printer |
+| [Examples](examples/README.md) | Small projects to copy from |
+| [Development](docs/development.md) | The toolchain, tests and conventions |
 
-`make web-build` type-checks it and builds a static site into `web/dist`. See
-[development.md](docs/development.md#configurator).
+## Contributing
 
-## This repository
-
-```bash
-make install
-```
-
-```bash
-make test
-```
-
-```bash
-make
-```
-
-`make` lists every target: the tests, `verify` (the [models](models/) against their declared
-dimensions), `render` (the previews in [media/](media/)), `bom`, `export` and `calibrate` for any
-parameters, the [examples](examples/) and the [configurator](#configurator). See
+Bug reports, ideas and pull requests are welcome. `make install` sets up the toolchain, `make test`
+runs the tests, and `make` lists everything else. Start with
 [development.md](docs/development.md).
 
-The test suite runs in layers — render, validate, layout, fit, tooling and web — each described in
-[development.md](docs/development.md#tests).
+## Licence
 
-| Path | Contents |
-| --- | --- |
-| `src/` | The library |
-| `models/` | The stock parts, the calibration frame and showcase views, for the `brep` CLI |
-| `tests/` | The test suite and its baselines |
-| `examples/` | Consumers of the built package: [minimal](examples/minimal/minimal.brep.ts) and a [custom deck](examples/custom-deck/) |
-| `web/` | The [configurator](#configurator) |
-| `docs/` | [Features](docs/features.md), the [library guide](docs/library.md), [parameters](docs/parameters.md), [calibration](docs/calibration.md), [development](docs/development.md) |
-
-## Further reading
-
-- [docs/features.md](docs/features.md) — each feature, with its parameters and renders.
-- [docs/library.md](docs/library.md) — the API, custom parts, recipes.
-- [docs/parameters.md](docs/parameters.md) — every parameter and its default.
-- [docs/calibration.md](docs/calibration.md) — finding the fits on your printer.
-- [docs/development.md](docs/development.md) — the toolchain, the tests, the conventions.
-- [examples/README.md](examples/README.md) — Rigframe used as a library.
-- [Rigframe twin](https://github.com/macropin/rigframe-twin) — a whole build: a radio go box.
-- [Rigframe LF280K battery](https://github.com/macropin/rigframe-lf280k-battery) — a whole build: a
-  4S LiFePO4 battery.
-- [LICENSE](LICENSE) — BSD 3-Clause.
+[BSD 3-Clause](LICENSE). Built on [brepjs](https://github.com/andymai/brepjs) and OpenCascade.

@@ -164,7 +164,12 @@ npx rigframe bom --set postFastening=through --set levels=2
 npx rigframe export --config frame.json --out export
 ```
 
-`--config` reads parameters from a JSON file; each `--set` overrides one, its value read as JSON
+`export` writes every distinct printable part as STEP and STL, each in its print orientation, with a
+`parts.json` of what to print and how many. Parts are taken from the placed geometry, so a post
+grooved for a panel is exported grooved.
+
+`--config` reads parameters from a JSON file, such as the one the [configurator](configurator.md)
+saves; each `--set` overrides one, its value read as JSON
 where it parses. A list can leave its brackets off (`--set splitWidths=1,2`). `export` into a folder
 that holds another frame's export removes the parts its `parts.json` lists, and leaves any other file.
 

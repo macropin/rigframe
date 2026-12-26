@@ -7,9 +7,15 @@ Every feature is optional and parametric. All but the [post rebates](#post-rebat
 plates on four bolted corner posts. Parameters are listed in full in
 [parameters.md](parameters.md).
 
+![The stock frame: two rounded-corner plates joined by four bolted corner posts whose rounded outer faces follow the plate corners](../media/assembled.png)
+
+The system is frame-first: the load-bearing structure, the plates and posts, is independent of the
+skin, the panels. One set of parameters builds a bare open frame, a partly clad one or a closed box.
+
 <details>
 <summary><b>Contents</b></summary>
 
+- [At a glance](#at-a-glance)
 - [Plates](#plates)
 - [Corner posts](#corner-posts)
 - [Intermediate posts](#intermediate-posts)
@@ -24,6 +30,34 @@ plates on four bolted corner posts. Parameters are listed in full in
 - [Validation](#validation)
 
 </details>
+
+## At a glance
+
+- **[Plates](#plates)** with rounded corners and an outer-edge chamfer on either face, counterbored
+  bolt holes or hex nut pockets, panel grooves and post rebates.
+- **[Corner posts](#corner-posts)** rounded to follow the plate, with a chamfered inner corner and
+  columns that can move outboard (`cornerPostOutset`).
+- **[Intermediate posts](#intermediate-posts)** along any edge: thin, reaching in no further than
+  the corners so the box holds more, and still seating its panels; or stiffer blocks.
+- **[Fasteners](#fasteners)** sized together from ISO tables for `boltDiameter`: blind bolts, one
+  [pass-through](#pass-through-fasteners) tie-rod per column (optionally inverted), or two cap bolts
+  meeting a [hex joiner](#joiner-fasteners); optionally a washer under every head.
+- **[Multiple levels](#multiple-levels)**: N+1 plates and N tiers, in equal bays or `bayHeights` of
+  your own.
+- **[Post rebates](#post-rebates)**: each post end seated in a pocket cut to its own outline, or held
+  between thin ridges that stop it turning.
+- **[Split plates](#split-plates)** for small print beds, the seam post joined into one part spanning
+  the seam or doubled into a touching pair, the seam butted or dovetailed.
+- **[Calibration ladders](calibration.md)** for the dovetail's press fit, cut from your frame's own
+  seam, and a [calibration frame](calibration.md#the-calibration-frame), a frame in miniature at the
+  default fits, to try them all before a full-size one.
+- **[Bridging](#bridged-unsupported-holes)** of the unsupported roof of every recess that prints
+  facing the bed.
+- **[Wall panels](#wall-panels)** seated in full grooves in the posts and plates, sized from the
+  groove, optionally flush with the edge, or locked into the posts by a lip at each end.
+- **[Validation](#validation)** that fails loudly, naming the parameter, before anything is built.
+- **[A bill of materials and per-part export](library.md#bill-of-materials-and-export)**, computed
+  from the same layout as the geometry.
 
 ## Plates
 

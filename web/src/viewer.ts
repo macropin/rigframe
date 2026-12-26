@@ -1,5 +1,5 @@
 // The 3D preview: the frame's assembly, each part in its kind's colour with its
-// edges drawn, as the README previews draw it. Renders on demand, not in a loop.
+// edges drawn, as the docs' previews draw it. Renders on demand, not in a loop.
 //
 // Each part rises `lift × gap` in the exploded view, so spreading the parts, or
 // changing the gap, moves them without a rebuild.

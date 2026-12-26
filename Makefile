@@ -20,6 +20,9 @@ TEST    := $(NODE) --test $(if $(K),--test-name-pattern="$(K)")
 # `make bom SET="levels=2 postFastening=through"`, or CONFIG=frame.json.
 SET     ?=
 CONFIG  ?=
+# `make hero FRAMES=8 PICTURE=hero` draws one picture, averaging fewer frames, for a quick draft.
+FRAMES  ?= 64
+PICTURE ?=
 FRAME   := $(if $(CONFIG),--config $(CONFIG)) $(foreach s,$(SET),--set $(s))
 
 .DEFAULT_GOAL := help
@@ -92,6 +95,14 @@ verify: node_modules
 render: node_modules
 	$(NODE) scripts/render.mjs $(SELECT)
 
+## hero: draw the README's pictures into media/hero*.png (PICTURE=<name>, FRAMES=<n>, fewer for a draft)
+hero: build
+	$(NODE) scripts/hero.ts $(FRAMES) $(PICTURE)
+
+## web-picture: draw the configurator into media/configurator.png, for the docs
+web-picture: node_modules
+	$(NODE) scripts/web-picture.ts
+
 ## preview: open the live viewer for MODEL, re-evaluating on save
 preview: node_modules
 	@test -n "$(MODEL)" || { echo "usage: make preview MODEL=<name>  (one of: $(MODELS))"; exit 2; }
@@ -130,4 +141,4 @@ clean:
 	rm -rf $(OUT) dist web/dist
 
 .PHONY: help install build typecheck test test-render test-validate test-layout test-fit test-tooling \
-	test-web test-update verify render preview bom export calibrate examples web web-build all clean
+	test-web test-update verify render hero web-picture preview bom export calibrate examples web web-build all clean

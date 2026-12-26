@@ -21,16 +21,15 @@
 import './kernel.mjs';
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { getBounds, mesh, meshEdges, toBufferGeometryData } from 'brepjs';
-import puppeteer from 'puppeteer';
+import { getBounds } from 'brepjs';
+
+import { edges, faces, inChrome } from './headless.js';
 
 const MEDIA = resolve('media');
-const THREE = resolve('node_modules/three/build');
 const VIEWPORT = { width: 1800, height: 1400 };
 /** The preview's largest size: it is scaled to fit inside this box. */
 const FIT = '1000x800';
@@ -40,28 +39,8 @@ const COLOURS = { plate: '#d6d6d6', post: '#4682b4', panel: '#deb887', mount: '#
 /** The default view: from the front right, above. */
 const VIEW = [0.78, -1.3, 0.95];
 
-const b64 = (typed) => Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength).toString('base64');
-
 /** One part's faces and edges, ready for three.js. */
-function tessellate(kind, shape) {
-  const faces = toBufferGeometryData(mesh(shape, { tolerance: 0.05, angularTolerance: 0.15 }));
-  const edges = meshEdges(shape, { tolerance: 0.05 });
-  // Each edge is a polyline; three's LineSegments wants pairs of points.
-  const pairs = [];
-  for (const g of edges.edgeGroups) {
-    for (let i = g.start; i < g.start + g.count - 1; i++) {
-      pairs.push(...edges.lines.slice(3 * i, 3 * i + 6));
-    }
-  }
-  return {
-    kind,
-    colour: COLOURS[kind] ?? COLOURS.part,
-    position: b64(faces.position),
-    normal: b64(faces.normal),
-    index: b64(faces.index),
-    lines: b64(new Float32Array(pairs)),
-  };
-}
+const tessellate = (kind, shape) => ({ kind, colour: COLOURS[kind] ?? COLOURS.part, ...faces(shape), lines: edges(shape) });
 
 /** Where a requested model comes from and where its preview goes. */
 function target(arg) {
@@ -83,9 +62,9 @@ async function sceneOf(file) {
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>html,body{margin:0;background:${BACKDROP}}</style></head>
 <body><script type="module">
-import * as THREE from '/three/three.module.js';
+import * as THREE from '/three/build/three.module.js';
 const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
-const scene = await (await fetch('/scene/' + new URLSearchParams(location.search).get('model'))).json();
+const scene = await (await fetch(new URLSearchParams(location.search).get('scene'))).json();
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
@@ -127,47 +106,22 @@ renderer.render(world, camera);
 window.__ready = true;
 </script></body></html>`;
 
-/** Serves the page, three.js, and each model's scene. */
-function serve(scenes) {
-  const server = createServer((req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    if (url.pathname === '/') {
-      res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
-    } else if (url.pathname.startsWith('/three/')) {
-      const file = join(THREE, url.pathname.slice('/three/'.length).replace(/\.\./g, ''));
-      res.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(file));
-    } else if (url.pathname.startsWith('/scene/')) {
-      const scene = scenes.get(decodeURIComponent(url.pathname.slice('/scene/'.length)));
-      if (scene) res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(scene));
-      else res.writeHead(404).end();
-    } else {
-      res.writeHead(404).end();
-    }
-  });
-  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
-}
-
 const magick = (...args) => execFileSync('magick', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 
 async function main(targets) {
   const scenes = new Map();
-  for (const t of targets) scenes.set(t.file, await sceneOf(t.file));
-  const server = await serve(scenes);
-  const { port } = server.address();
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
-  try {
-    for (const { name, file, out: shot } of targets) {
+  for (const [i, t] of targets.entries()) scenes.set(`/scene/${i}`, await sceneOf(t.file));
+  await inChrome(PAGE, scenes, async (page, origin) => {
+    let name;
+    page.on('pageerror', (error) => console.error(`${name}: ${error.message}`));
+    await page.setViewport(VIEWPORT);
+    for (const [i, t] of targets.entries()) {
+      ({ name } = t);
+      const shot = t.out;
       mkdirSync(dirname(shot), { recursive: true });
-      const page = await browser.newPage();
-      page.on('pageerror', (error) => console.error(`${name}: ${error.message}`));
-      await page.setViewport(VIEWPORT);
-      await page.goto(`http://127.0.0.1:${port}/?model=${encodeURIComponent(file)}`);
+      await page.goto(`${origin}/?scene=/scene/${i}`);
       await page.waitForFunction('window.__ready === true', { timeout: 120_000 });
       await page.screenshot({ path: shot });
-      await page.close();
       // Trimmed to the model, padded, scaled to fit, and stripped of metadata so an
       // unchanged model gives a byte-identical file.
       magick(
@@ -177,10 +131,7 @@ async function main(targets) {
       );
       console.log(`preview -> ${relative(process.cwd(), shot)}`);
     }
-  } finally {
-    await browser.close();
-    server.close();
-  }
+  });
 }
 
 const requested = process.argv.slice(2);

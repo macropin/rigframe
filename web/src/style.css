@@ -13,7 +13,7 @@
   --ok: #1f8a4c;
   --error: #c0362c;
   --error-bg: #fdf0ee;
-  /* The preview stays dark, as the README previews are: the plates are near white. */
+  /* The preview stays dark, as the docs' previews are: the plates are near white. */
   --viewer: #10131a;
   --grid-major: #3a404c;
   --grid-minor: #232731;

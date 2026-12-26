@@ -1,7 +1,7 @@
 /**
  * The tooling layer: the bill of materials counts and the printable-part set follow
  * the configured geometry, and agree with each other. Then the `rigframe` command,
- * end to end, and what the README and the library guide say of the commands.
+ * end to end, and what the README and the library guide say of the commands and the frames.
  */
 import './kernel.js';
 
@@ -25,6 +25,7 @@ import {
   rigframe,
   type RigframeParams,
 } from '../src/index.js';
+import { frames } from '../scripts/frames.js';
 import { shared, size, vol } from './metrics.js';
 
 const SPLIT: Partial<RigframeParams> = { postsAlongWidth: 1, splitWidths: [1] };
@@ -580,6 +581,14 @@ describe('the docs', () => {
       for (const name of run) assert.ok(provided.includes(name), `npx ${name}: none of ${packages.join(', ')} provides it`);
     });
   }
+
+  test("the README's code beside each picture is the frame the picture shows", () => {
+    // Each card: its picture, then the call that builds it.
+    const cards = [...read('README.md').matchAll(/media\/hero-(\w+)\.png\)(?:(?!<\/td>)[^])*?```ts\n(rigframe\([^`]*\))\n```/g)];
+    const shown = cards.map(([, name, code]) => [name, new Function('rigframe', `return ${code}`)((params = {}) => params)]);
+    assert.deepEqual(Object.fromEntries(shown), frames);
+    for (const params of Object.values(frames)) rigframe(params);
+  });
 
   test("the README's sample bill of materials is what its command prints", () => {
     const sample = /```bash\nnpx rigframe (bom .+)\n```\n\n```\n([^`]+)```/.exec(read('README.md'));

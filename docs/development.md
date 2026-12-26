@@ -19,6 +19,8 @@ make verify      # each model is a valid solid matching its expected block
 make typecheck   # the library, tests, models and examples
 make build       # compile src/ into dist/, as published
 make render      # the previews into media/
+make hero        # the README's pictures into media/ (PICTURE=<name>, FRAMES=<n> for a draft)
+make web-picture # the configurator into media/configurator.png
 make bom         # the bill of materials (SET="key=value ...", CONFIG=frame.json)
 make export      # every printable part as STEP + STL into out/export
 make calibrate   # the dovetail's calibration ladders into out/calibration
@@ -39,10 +41,10 @@ Model targets act on every model, or on one with `MODEL=<name>`.
 | `src/cli.ts` | The `rigframe` command (`bom`, `export`, `calibrate`, `params`) |
 | `models/` | The stock parts, the [calibration frame](calibration.md#the-calibration-frame) and showcase views, as `.brep.ts` modules with `expected` blocks |
 | `tests/` | The test layers and the golden baselines |
-| `scripts/` | `render.mjs` (previews), `kernel.mjs` (kernel registration), `ts-hooks.mjs` |
+| `scripts/` | `render.mjs` (previews), `hero.ts` (the README's pictures), `pictures.ts` (what they show), `frames.ts` (the frames in them), `web-picture.ts` (the configurator's), `headless.ts` (the tessellation and headless Chrome the previews and pictures share), `kernel.mjs` (kernel registration), `ts-hooks.mjs` |
 | `examples/` | Consumers of the built package |
 | `web/` | The [configurator](#configurator): a static site that builds the frame in the browser |
-| `media/` | The committed previews |
+| `media/` | The committed previews and pictures |
 | `out/` | Generated output (git-ignored) |
 
 Parts import each other as `./x.js`, as brepjs and a bundler expect, while the files are `.ts`:
@@ -87,7 +89,7 @@ One file per concern. The first eight are arithmetic and need no kernel.
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, naming a parameter, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
 | fit | `tests/fit.test.ts`, `tests/fit-*.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders and frame, a plate of another footprint, and the frame-wide checks |
-| tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end; the commands and sample output in the README and the library guide |
+| tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end; the commands and sample output in the README and the library guide, and the code beside the README's pictures |
 | web | `tests/web.test.ts` | The configurator's form has a field for every parameter, starting at the library's default, but with the panels shown, and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked; the preview refits to a frame that outgrows its view. No kernel |
 
 **Coverage ships with the change that needs it.** A new option defaults to today's behaviour, so
@@ -114,10 +116,29 @@ panels tan, and a bolt-on part shown fitted tomato, through one camera fitted to
 that exports `view` is seen from that direction instead. The brep viewer draws every body in one
 grey, so it can't colour them. A new model ships with its preview, referenced from the docs.
 
+### The README's pictures
+
+`make hero` draws the README's pictures, `media/hero*.png`, with
+[`scripts/hero.ts`](../scripts/hero.ts). They are drawn as the previews are, but to look made rather
+than drawn: each kind of part in a finish of its own, no edges, standing on a bench under a key
+light and a sky, the screws and nuts in. A picture is the average of many frames, each with the key
+light moved within its disc, the sky's light from another direction and the camera shifted by under a
+pixel; together they give soft shadows, the shade in every groove and smooth edges. The directions
+are a fixed sequence, so an unchanged frame gives a byte-identical picture.
+
+```bash
+make hero PICTURE=hero-open FRAMES=8   # one picture, as a quick draft
+```
+
+[`scripts/pictures.ts`](../scripts/pictures.ts) says what each shows, and
+[`scripts/frames.ts`](../scripts/frames.ts) holds the parameters of the frames in them. The README
+prints those beside each picture, and `make test-tooling` fails if the two part. Draw them again
+when the look of a frame changes, and `make web-picture` when the configurator's does.
+
 ## Configurator
 
 [`web/`](../web/) is a static site, built with Vite, that builds the frame in the browser with this
-library.
+library. [configurator.md](configurator.md) is how to use it; this is how it works.
 
 | File | Contents |
 | --- | --- |
@@ -147,6 +168,11 @@ values the form doesn't take are dropped, and numbers are brought into their fie
 
 **A new parameter needs a field** in `web/src/schema.ts`, in its group: `make test-web` fails until
 it has one.
+
+Every push to `main` publishes the configurator to
+[macropin.github.io/rigframe](https://macropin.github.io/rigframe/), with
+[`pages.yml`](../.github/workflows/pages.yml). It needs Pages turned on once, with GitHub Actions as
+its source.
 
 Asset URLs in the build are relative, so `web/dist` serves from any path; `BASE_PATH` sets an
 absolute base instead. [`.claude/launch.json`](../.claude/launch.json) runs the dev server (`web`)

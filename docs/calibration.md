@@ -91,7 +91,7 @@ Put the three values in your `frame.json`, so every export has them:
 }
 ```
 
-The values here are examples: use yours. The [configurator](../README.md#configurator) has a field
+The values here are examples: use yours. The [configurator](configurator.md) has a field
 for each.
 
 A frame's seam has more tabs than a rung, and its pins run further, so it takes more force than the
