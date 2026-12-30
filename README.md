@@ -105,6 +105,8 @@ so they need no fasteners of their own.
 | Stiffen a long side | `postsAlongWidth`, `postsAlongDepth` ([posts](docs/features.md#intermediate-posts)) |
 | Clamp it top to bottom, one rod per column | `postFastening: 'through'` ([fasteners](docs/features.md#pass-through-fasteners)) |
 | Add shelves, on those rods | `levels` or `bayHeights` ([levels](docs/features.md#multiple-levels)) |
+| Give the screws metal threads | `postFastening: 'insert'` ([threaded inserts](docs/features.md#threaded-inserts)) |
+| Clamp it with a head at both ends, no nuts | `postFastening: 'chicago'` ([Chicago bolts](docs/features.md#chicago-bolts)) |
 | Change the screw size | `boltDiameter` ([fasteners](docs/features.md#fasteners)) |
 | Fit a smaller print bed | `splitWidths`, `splitDepths`, `splitJoint: 'dovetail'` ([split plates](docs/features.md#split-plates)) |
 

@@ -37,7 +37,7 @@ describe('the calibration frame', () => {
   });
 
   test('it takes a thicker plate and the other fastenings', () => {
-    for (const change of [{ plateThickness: 12 }, { postFastening: 'through' }, { postFastening: 'joiner' }] as const) {
+    for (const change of [{ plateThickness: 12 }, { postFastening: 'insert' }, { postFastening: 'through' }, { postFastening: 'joiner' }] as const) {
       assert.doesNotThrow(() => rigframe({ ...calibration, ...change }), JSON.stringify(change));
     }
   });
@@ -79,6 +79,9 @@ describe('the frame', () => {
     ['through, grid split', { postFastening: 'through', postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDepths: [1] }],
     ['through, dovetail split', { postFastening: 'through', ...SPLIT, splitJoint: 'dovetail' }],
     ['through, unequal bays', { postFastening: 'through', bayHeights: [110, 40] }],
+    ['chicago', { postFastening: 'chicago' }],
+    ['chicago, inverted, three levels', { postFastening: 'chicago', throughBoltInverted: true, levels: 3 }],
+    ['chicago, extended, split', { postFastening: 'chicago', barrelExtension: true, ...SPLIT, postThin: 17 }],
   ] as const) {
     test(`one rod per column clears every plate and post: ${label}`, () => {
       empty(rigframe(params as Partial<RigframeParams>).rodClearance(), 'frame ∩ rods');
@@ -95,6 +98,8 @@ describe('the frame', () => {
     ['rebated, split and joined', { postRebate: 'both', ...SPLIT, splitPostsJoined: true }],
     ['rebated, dovetail split', { postRebate: 'both', ...SPLIT, splitJoint: 'dovetail' }],
     ['rebated, walled', { postRebate: 'both', postsAlongWidth: 1, panelSeatsInPosts: true, grooveFront: true, grooveLeft: true }],
+    ['rebated, inserts', { postRebate: 'both', postFastening: 'insert' }],
+    ['rebated, chicago, two levels', { postRebate: 'both', levels: 2, postFastening: 'chicago' }],
     ['rebated, unequal bays', { postRebate: 'both', postFastening: 'through', bayHeights: [110, 40] }],
   ] as const) {
     test(`no post fouls a plate: ${label}`, () => {

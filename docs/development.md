@@ -54,13 +54,14 @@ extension for anything run outside the `brep` CLI. Only erasable TypeScript is a
 
 ### Source
 
-One file per concern. The first eight are arithmetic and need no kernel.
+One file per concern. The first nine are arithmetic and need no kernel.
 
 | File | Contents |
 | --- | --- |
 | `params.ts` | `DesignError` and `check()` |
 | `config.ts` | `RigframeParams`, `defaults` and the option unions; the settled parameters, derived dimensions and flags |
 | `iso.ts` | The ISO 261 coarse pitch, ISO 4762 socket cap head, ISO 4032 hex nut and ISO 7089 washer tables |
+| `hardware.ts` | The heat-set insert and Chicago bolt tables, which no standard sets |
 | `outline.ts` | Closed 2D outlines of lines and arcs: exact area, rigid moves, the mitred offset, the brepjs drawing |
 | `layout.ts` | Post layout and placement, the columns, the seams, the sub-plate grid, the wall panels |
 | `ridges.ts` | Where the ridges beside the posts stand (`postRebateStyle: 'ridge'`) |
@@ -88,7 +89,7 @@ One file per concern. The first eight are arithmetic and need no kernel.
 | render | `tests/render.test.ts` | Every case in `tests/cases.ts` builds valid solids, and its volume, area and bounds match `tests/golden/` — tightly, since the geometry is exact |
 | validate | `tests/validate.test.ts` | Every parameter check passes for valid input and fails, with its message, naming a parameter, for invalid input |
 | layout | `tests/layout.test.ts`, `tests/outline.test.ts` | Post counts, spacing, splits, clusters, the sub-plate grid, panel runs; profile areas and offsets. No kernel |
-| fit | `tests/fit.test.ts`, `tests/fit-*.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders and frame, a plate of another footprint, and the frame-wide checks |
+| fit | `tests/fit.test.ts`, `tests/fit-*.test.ts` | Mating features fit, by intersection: panels in their grooves, posts in the plate corners and between their ridges, rods, joiners, nuts, inserts, barrels, heads and washers in their cuts and flush on their seats, bridging steps, chamfer faces, dovetailed seams and their pins, the calibration ladders and frame, a plate of another footprint, and the frame-wide checks |
 | tooling | `tests/tooling.test.ts` | The bill of materials, the printable parts and their agreement, and the `rigframe` command end to end; the commands and sample output in the README and the library guide, and the code beside the README's pictures |
 | web | `tests/web.test.ts` | The configurator's form has a field for every parameter, starting at the library's default, but with the panels shown, and within its range, grouped as [parameters.md](parameters.md) groups them; its links round-trip; only the parameters that apply are built and linked; the preview refits to a frame that outgrows its view. No kernel |
 

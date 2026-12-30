@@ -26,7 +26,7 @@ const SCREW_LENGTHS = [
 ];
 
 export interface BomRow {
-  /** What it is: `plate`, `post`, `panel`, `bolt`, `rod`, `nut`, `washer`, `joiner` or `pin`. */
+  /** What it is: `plate`, `post`, `panel`, `bolt`, `rod`, `nut`, `washer`, `insert`, `barrel`, `joiner` or `pin`. */
   readonly part: string;
   readonly qty: number;
   readonly note: string;
@@ -37,6 +37,11 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 /** The longest standard screw no longer than `max`, if there is one. */
 function screwAtMost(max: number): number | undefined {
   return [...SCREW_LENGTHS].reverse().find((l) => l <= max + 1e-9);
+}
+
+/** The shortest standard screw at least `min` long and under `max`, if there is one. */
+function screwBetween(min: number, max: number): number | undefined {
+  return SCREW_LENGTHS.find((l) => l >= min - 1e-9 && l < max);
 }
 
 /**
@@ -90,8 +95,39 @@ export function bom(frame: Rigframe): BomRow[] {
     });
     rows.push({ part: 'nut', qty: nColumns, note: `${M} hex nut, 1 per column` });
     washers(nColumns);
+  } else if (f.chicagoMode) {
+    // One column of steel, head to head: a barrel and the bolt that reaches into it, or two
+    // barrels and a rod into both. Each thread takes its own diameter in at least, and stops
+    // short of the barrel's head, or the heads couldn't draw together.
+    const barrels = f.barrelAtBothEnds ? 2 : 1;
+    const heads = p.boxHeight - d.barrelSeatDepth - (f.barrelAtBothEnds ? d.barrelSeatDepth : underHead);
+    const least = round1(heads - barrels * (p.barrelLength - p.boltDiameter));
+    const reach = `${least} to less than ${round1(heads)} mm`;
+    if (f.barrelAtBothEnds) {
+      rows.push({
+        part: 'rod',
+        qty: nColumns,
+        note: `${M} threaded rod, the thread extension, 1 per column, ${reach} long, ${p.boltDiameter} mm or more of it in each barrel`,
+      });
+    } else {
+      const std = screwBetween(least, heads);
+      rows.push({
+        part: 'bolt',
+        qty: nColumns,
+        note:
+          std === undefined
+            ? `${M} socket cap screw, 1 per column: no standard length is ${reach} under the head, so cut one down or set barrelExtension`
+            : `${M} × ${std} socket cap screw, 1 per column (${reach} under the head, ${p.boltDiameter} mm or more of it in the barrel)`,
+      });
+    }
+    rows.push({
+      part: 'barrel',
+      qty: barrels * nColumns,
+      note: `${M} Chicago bolt barrel, ${p.barrelDiameter} mm across, ${p.barrelLength} mm long under a flat-seated head ${p.barrelHeadDiameter} mm across and ${p.barrelHeadHeight} mm high, ${barrels} per column`,
+    });
+    if (!f.barrelAtBothEnds) washers(nColumns);
   } else {
-    // Two bolts per column, one through each plate into the post (blind) or the joiner.
+    // Two bolts per column, one through each plate into the post (blind, insert) or the joiner.
     // Group them by how much plate they pass, and any washer, which a rebate changes.
     const lengths = new Map<number, number>();
     for (const pl of frame.placements) {
@@ -113,8 +149,8 @@ export function bom(frame: Rigframe): BomRow[] {
         });
       }
     } else {
-      // A blind bolt may reach the bottom of its bore and no further: list the
-      // longest standard screw each bore takes, grouped by that screw.
+      // A blind bolt, into an insert or not, may reach the bottom of its bore and no further:
+      // list the longest standard screw each bore takes, grouped by that screw.
       const byScrew = new Map<string, { qty: number; reaches: number[] }>();
       for (const [reach, qty] of lengths) {
         const std = screwAtMost(reach);
@@ -136,6 +172,13 @@ export function bom(frame: Rigframe): BomRow[] {
       }
     }
     washers(2 * nColumns * levels);
+    if (f.insertMode) {
+      rows.push({
+        part: 'insert',
+        qty: 2 * nColumns * levels,
+        note: `${M} heat-set threaded insert, ${p.insertLength} mm long, for a ${p.insertHoleDiameter} mm hole, 1 in each post end`,
+      });
+    }
     if (f.joinerMode) {
       rows.push({
         part: 'joiner',

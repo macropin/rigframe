@@ -58,9 +58,9 @@ built. Nothing is built until a part is asked for, and each part is built once p
 
 | Member | What it is |
 | --- | --- |
-| `params` | Every parameter, the optional ones settled to the values the geometry reads (an ISO lookup, a clearance from `baseTolerance`, a thin post's depth from the corner) |
-| `dims` | Values derived from them: `bayHeights`, `postHeight`, `boltHoleD`, `nutPocketAf`, `joinerHexAf`, `postBoreD`, `columnPlateHoleD`, … |
-| `flags` | The switches the geometry reads: `throughMode`, `thinIntermediates`, `hasRebate`, `hasRidge`, `joinedSplitPosts`, … |
+| `params` | Every parameter, the optional ones settled to the values the geometry reads (an ISO or insert lookup, a clearance from `baseTolerance`, a thin post's depth from the corner) |
+| `dims` | Values derived from them: `bayHeights`, `postHeight`, `boltHoleD`, `nutPocketAf`, `joinerHexAf`, `barrelHoleD`, `postBoreD`, `columnPlateHoleD`, … |
+| `flags` | The switches the geometry reads: `throughMode`, `chicagoMode`, `tied`, `thinIntermediates`, `hasRebate`, `hasRidge`, `joinedSplitPosts`, … |
 | `layout` | The post layout, as every function in [`layout.ts`](../src/layout.ts) takes it |
 | `fastenerCenters` | Every fastening column, `[x, y]` |
 | `placements` | Every post part and where it stands, a joined pair as one |
@@ -144,8 +144,8 @@ for (const part of printableParts(frame)) console.log(part.count, part.name);
 
 `bom()` counts every printed part and the hardware that fastens them, from the same layout the
 geometry is built from, and works out each screw's length from the recess depths and part
-thicknesses: the longest standard socket cap screw each blind bore takes, or the length a
-pass-through rod spans.
+thicknesses: the longest standard socket cap screw each blind bore takes, the length a pass-through
+rod spans, or the lengths that reach a Chicago bolt's barrel without bottoming out in it.
 
 `printableParts()` builds every distinct part as it prints — plates and sub-plates as modelled,
 posts standing on an end, panels laid flat — with the grooves the panels cut into the posts it
@@ -234,7 +234,7 @@ Three whole-frame checks, each a volume that should be zero (or exact):
 
 | Method | Volume of |
 | --- | --- |
-| `rodClearance()` | Frame material a rod of the nominal bolt diameter meets on any column, full height — 0 when one rod per column passes clean through (through and joiner modes) |
+| `rodClearance()` | Frame material a rod of the nominal bolt diameter meets on any column, full height — 0 when one rod per column passes clean through (through, Chicago and joiner modes) |
 | `postSeating()` | Material any post shares with any plate — 0 when no post fouls a plate |
 | `rebateEngagement()` | Post inside the plates — each pocketed end's section times `postRebateDepth`; 0 between ridges |
 
@@ -273,12 +273,13 @@ Everything the frame is built from is exported, for parts the frame doesn't make
 | `plate(spec)`, `plateTools(spec)` | A plate from its specification, or just the negatives it is cut with |
 | `platePocket(spec)` | One plate fastener: the through hole and a counterbore or nut pocket, optionally bridged |
 | `bridgedRecess(spec)` | Any recess with bridging steps in its roof |
-| `postPocket(h, bore)` | A post column: blind pilot holes, a through hole, or a hex joiner cut |
+| `postPocket(h, bore)` | A post column: blind holes, for a bolt or an insert, a through hole, or a hex joiner cut |
 | `blockPost`, `cornerPost` | The posts, in their footprint frame: a block, narrowed for a thin post, and a corner |
 | `panel(size)` | A panel, centred |
 | `Outline`, `cornerPostProfile`, `centredRect`, `placeProfile` | Exact 2D profiles: area, bounds, rigid moves, the mitred offset a rebate is cut to |
 | `cutTools`, `fuseSolids`, `common`, `prism`, `boxBetween`, `single` | Boolean and solid helpers |
 | `isoScrew`, `isoNut` | The ISO 4762 screw and ISO 4032 nut figures for a size |
+| `heatSetInsert`, `chicagoBarrel` | A common insert's and Chicago bolt barrel's figures for a size |
 
 ## Coordinates
 

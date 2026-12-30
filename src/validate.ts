@@ -7,6 +7,7 @@
  */
 import { dovetailSpecOf, layoutSpecOf, ridgeSpecOf, type Dims, type Flags, type SettledParams } from './config.js';
 import { dovetailTabs, headFlat, junctionRadius, pinHoleD, snapHalfThickness } from './dovetail.js';
+import { insertRoom } from './hardware.js';
 import { minPostGap, postCenters, seams, type SeamSegment } from './layout.js';
 import { check } from './params.js';
 import { ridgesClear } from './ridges.js';
@@ -31,8 +32,8 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(p.levels >= 1, 'levels must be at least 1');
   check(whole(p.levels), 'levels must be a whole number');
   check(
-    p.levels === 1 || f.throughMode,
-    'multiple levels require postFastening "through" (a middle plate has posts on both faces, so it must be tie-rod clamped, not bolted)',
+    p.levels === 1 || f.tied,
+    'multiple levels require postFastening "through" or "chicago" (a middle plate has posts on both faces, so it must be clamped by one fastening per column, not bolted)',
   );
   check(p.bayHeights.every((h) => h > 0), 'every bayHeights entry must be positive');
   check(
@@ -44,6 +45,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   check(p.boxWidth > 2 * p.postSize, 'boxWidth too small to fit the corner posts');
   check(p.boxDepth > 2 * p.postSize, 'boxDepth too small to fit the corner posts');
   check(p.postSize > p.postHoleDiameter, 'postSize must exceed postHoleDiameter');
+  check(!f.insertMode || p.postSize > p.insertHoleDiameter, 'postSize must exceed insertHoleDiameter');
   check(p.boltDiameter > 0, 'boltDiameter must be positive');
 
   // --- rounded corner post (posts sit flush: its radius is the plate's) ---
@@ -61,7 +63,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   // on the post face — or a large chamfer silently eats into the column. The worst
   // case bore is the round rod / pilot hole, or the joiner hex's corners.
   const boreW = f.joinerMode ? d.joinerHexAf / COS30 : d.postBoreD;
-  const cornerFacetClear = p.boltCounterbore ? Math.max(boreW, p.counterboreDiameter) : boreW;
+  const cornerFacetClear = Math.max(boreW, d.headRecessD);
   check(p.cornerInnerChamfer >= 0, 'cornerInnerChamfer must be non-negative');
   check(p.cornerInnerChamfer < p.postSize, 'cornerInnerChamfer must be less than the post size');
   // An oversized bore is a more fundamental error, reported by the fastening checks.
@@ -137,9 +139,9 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     'plateCornerRadius must exceed plateEdgeChamfer (the chamfer would leave the plate no rounded corner)',
   );
   check(p.boltClearance >= 0, 'boltClearance must be non-negative');
-  // Blind fastening only: the through and joiner modes engage nothing.
+  // Blind and insert fastening only: the other modes engage nothing.
   check(
-    f.boredThrough || (p.postHoleDiameter > 0 && p.postHoleDiameter < p.boltDiameter),
+    f.boredThrough || f.insertMode || (p.postHoleDiameter > 0 && p.postHoleDiameter < p.boltDiameter),
     'postHoleDiameter must be positive and less than boltDiameter (the bolt threads into it)',
   );
   check(f.boredThrough || p.boltEngagement > 0, 'boltEngagement must be positive');
@@ -148,13 +150,13 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     'boltEngagement is too deep for the post height (2*boltEngagement <= boxHeight - 2*plateThickness)',
   );
   check(!p.boltCounterbore || p.counterboreClearance >= 0, 'counterboreClearance must be non-negative');
-  check(!p.boltCounterbore || p.counterboreDepth > 0, 'counterboreDepth must be positive');
+  check(!f.counterbored || p.counterboreDepth > 0, 'counterboreDepth must be positive');
   check(
-    !p.boltCounterbore || p.counterboreDepth < p.plateThickness,
+    !f.counterbored || p.counterboreDepth < p.plateThickness,
     'counterboreDepth must be less than plateThickness (unset, it is the head height, plus washerThickness with boltWasher and bridgeLayers * bridgeLayerHeight where it is bridged)',
   );
   check(
-    !p.boltCounterbore || p.counterboreDiameter > d.boltHoleD,
+    !f.counterbored || p.counterboreDiameter > d.boltHoleD,
     'counterboreDiameter must exceed the bolt hole diameter',
   );
   check(!p.boltWasher || p.washerThickness > 0, 'washerThickness must be positive');
@@ -163,7 +165,7 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     'washerDiameter must exceed the bolt hole diameter (the washer must seat on the plate round it)',
   );
   check(
-    !p.boltWasher || !p.boltCounterbore || p.counterboreDiameter >= p.washerDiameter,
+    !p.boltWasher || !f.counterbored || p.counterboreDiameter >= p.washerDiameter,
     'counterboreDiameter must be at least washerDiameter (the washer must drop into the counterbore)',
   );
 
@@ -205,12 +207,16 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   // Rebates are the default: say how to do without the pocket.
   const unpocketed = "; or set postRebateStyle: 'ridge', which cuts no pocket, or postRebate: 'none'";
   check(
-    !f.hasRebate || !p.boltCounterbore || p.postRebateDepth + p.counterboreDepth < p.plateThickness,
+    !f.hasRebate || !f.counterbored || p.postRebateDepth + p.counterboreDepth < p.plateThickness,
     `the post rebate and the head counterbore would meet through the plate (reduce postRebateDepth, counterboreDepth or bridgeLayers, or raise plateThickness above ${mm(p.postRebateDepth + p.counterboreDepth)}${unpocketed})`,
   );
   check(
     !f.hasRebate || !(f.throughMode && p.nutPocket) || p.postRebateDepth + p.nutPocketDepth < p.plateThickness,
     `the post rebate and the nut pocket would meet through the plate (reduce postRebateDepth, nutPocketDepth or bridgeLayers, or raise plateThickness above ${mm(p.postRebateDepth + p.nutPocketDepth)}${unpocketed})`,
+  );
+  check(
+    !f.hasRebate || !(f.chicagoMode && p.boltCounterbore) || p.postRebateDepth + d.barrelRecessDepth < p.plateThickness,
+    `the post rebate and the barrel head's counterbore would meet through the plate (reduce postRebateDepth, barrelHeadHeight or bridgeLayers, or raise plateThickness above ${mm(p.postRebateDepth + d.barrelRecessDepth)}${unpocketed})`,
   );
   check(
     p.levels === 1 || !(f.rebateBase && f.rebateTip) || 2 * p.postRebateDepth < p.plateThickness,
@@ -288,11 +294,25 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
     'panel grooves on both faces of a middle plate would meet through it (need 2*panelGrooveDepth < plateThickness)',
   );
 
-  // --- pass-through fasteners ---------------------------------------------
+  // --- post fastening -----------------------------------------------------
   check(
-    p.postFastening === 'blind' || p.postFastening === 'through' || p.postFastening === 'joiner',
-    'postFastening must be "blind", "through" or "joiner"',
+    p.postFastening === 'blind' || f.insertMode || f.throughMode || f.chicagoMode || f.joinerMode,
+    'postFastening must be "blind", "insert", "through", "chicago" or "joiner"',
   );
+
+  // --- threaded inserts ---------------------------------------------------
+  // A plate hole as wide as the insert would let a tight bolt draw it out of the post.
+  check(
+    !f.insertMode || p.insertHoleDiameter > d.boltHoleD,
+    'insertHoleDiameter must exceed the bolt hole diameter (the plate round its hole keeps the insert in the post)',
+  );
+  check(!f.insertMode || p.insertLength > 0, 'insertLength must be positive');
+  check(
+    !f.insertMode || p.boltEngagement >= p.insertLength + insertRoom,
+    `boltEngagement is too shallow for the insert: it needs ${mm(p.insertLength + insertRoom)}, insertLength and ${insertRoom} mm below it for the plastic it displaces`,
+  );
+
+  // --- pass-through fasteners ---------------------------------------------
   check(!f.throughMode || p.tieRodClearance >= 0, 'tieRodClearance must be non-negative');
   check(
     !f.throughMode || d.tieRodHoleD < p.postSize,
@@ -318,6 +338,9 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
       columnToGroove(p, f, d) > d.nutPocketAf / COS30 / 2,
     `nut pocket and panel groove would overlap inside the plate (reduce panelGrooveDepth or nutPocketDepth, or raise plateThickness above ${mm(d.nutSeatDepth + p.panelGrooveDepth)})`,
   );
+
+  // --- Chicago bolts ------------------------------------------------------
+  if (f.chicagoMode) checkBarrels(p, f, d);
 
   // --- joiner fasteners (worst case: the hex's circumscribed diameter) ----
   check(!f.joinerMode || p.joinerClearance >= 0, 'joinerClearance must be non-negative');
@@ -381,6 +404,46 @@ export function validate(p: SettledParams, f: Flags, d: Dims): void {
   // --- split joint --------------------------------------------------------
   check(p.splitJoint === 'butt' || p.splitJoint === 'dovetail', "splitJoint must be 'butt' or 'dovetail'");
   if (f.dovetailSeams) checkDovetail(p, f, d, seams(layoutSpecOf(p, f, d)).flatMap((seam) => seam.segments));
+}
+
+/** The checks on a Chicago bolt's barrel: in the post, in the plate, and along the column. */
+function checkBarrels(p: SettledParams, f: Flags, d: Dims): void {
+  check(p.barrelDiameter > p.boltDiameter, 'barrelDiameter must exceed boltDiameter (the barrel is threaded inside)');
+  check(p.barrelClearance >= 0, 'barrelClearance must be non-negative');
+  check(
+    d.postBoreD < p.postSize,
+    "the barrel's bore is too large for the post (reduce barrelDiameter or barrelClearance, or increase postSize)",
+  );
+  if (p.boltCounterbore) {
+    check(p.barrelHeadHeight > 0, 'barrelHeadHeight must be positive');
+    check(
+      d.barrelRecessDepth < p.plateThickness,
+      `barrelHeadHeight is too deep for the plate: its counterbore, with any bridging steps, must be less than plateThickness (raise plateThickness above ${mm(d.barrelRecessDepth)})`,
+    );
+  }
+  check(p.barrelHeadDiameter > d.barrelHoleD, "barrelHeadDiameter must exceed the barrel's plate hole (barrelDiameter + boltClearance)");
+  // A groove meets the recess only where they overlap both in depth and in plan, as it does
+  // a nut pocket; the barrel's hole and bore run past every depth.
+  const apart = f.hasGroove ? columnToGroove(p, f, d) : Infinity;
+  check(
+    apart > Math.max(d.barrelHoleD, d.postBoreD) / 2,
+    'panelGrooveDepth too deep: a panel groove would reach the barrel (reduce it, panelCover or panelGrooveWidth)',
+  );
+  check(
+    !p.boltCounterbore || d.barrelSeatDepth + p.panelGrooveDepth < p.plateThickness || apart > d.barrelRecessD / 2,
+    `barrel counterbore and panel groove would overlap inside the plate (reduce panelGrooveDepth or barrelHeadHeight, or raise plateThickness above ${mm(d.barrelSeatDepth + p.panelGrooveDepth)})`,
+  );
+  // The bolt engages its own diameter of thread at least. The barrel stops inside the bay it
+  // starts in, as the next plate has only the bolt's hole; and two leave a gap between them.
+  check(p.barrelLength >= p.boltDiameter, 'barrelLength must be at least boltDiameter (the bolt needs that much thread)');
+  const ends = [d.bayHeights[0]!, d.bayHeights[d.bayHeights.length - 1]!];
+  const bay = f.barrelAtBothEnds ? Math.min(...ends) : ends[p.throughBoltInverted ? 0 : 1]!;
+  const room = p.plateThickness - d.barrelSeatDepth + bay;
+  check(p.barrelLength <= room, `barrelLength is too long: the barrel would reach the next plate (${mm(room)} at most)`);
+  check(
+    !f.barrelAtBothEnds || 2 * p.barrelLength < p.boxHeight - 2 * d.barrelSeatDepth,
+    'barrelLength is too long: the barrels would meet before they clamp (shorten it, or set barrelExtension: false)',
+  );
 }
 
 /** The checks on a dovetail seam, for each of its segments. */

@@ -1,6 +1,6 @@
 /**
  * Fastener negatives, cut from the plates and posts: the plate through hole and
- * its recess (a head counterbore or a hex nut pocket), the gradual bridging of a
+ * its recess (a counterbore for a head or a hex nut pocket), the gradual bridging of a
  * recess roof, and the bore in each post.
  *
  * Each builder returns its tools positioned at the origin, for the caller to move
@@ -174,18 +174,18 @@ export function platePocket(spec: PlatePocketSpec): Shape3D[] {
 export interface BoreSpec {
   /** Bore diameter; across the flats for a hex cut. */
   readonly diameter: number;
-  /** Blind mode: how deep each end is bored. */
+  /** Blind and insert modes: how deep each end is bored. */
   readonly depth: number;
-  /** Bored end to end (the through and joiner modes). */
+  /** Bored end to end (the through, Chicago and joiner modes). */
   readonly through: boolean;
   /** The end-to-end cut is hexagonal: the joiner mode. */
   readonly hex: boolean;
 }
 
 /**
- * The negatives for one post column of height `h`, at the origin: a pilot hole
- * `depth` into each end (blind), one continuous through hole (through), or a hex
- * cut end to end (joiner), which admits the joiner and stops it turning.
+ * The negatives for one post column of height `h`, at the origin: a pilot or insert
+ * hole `depth` into each end (blind, insert), one continuous through hole (through,
+ * Chicago), or a hex cut end to end (joiner), which admits the joiner and stops it turning.
  */
 export function postPocket(h: number, bore: BoreSpec): Shape3D[] {
   if (bore.through) {

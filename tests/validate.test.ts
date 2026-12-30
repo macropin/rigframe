@@ -23,6 +23,9 @@ const GRID = { postsAlongWidth: 1, postsAlongDepth: 1, splitWidths: [1], splitDe
 const PANEL = { grooveFront: true, panelSeatsInPosts: true } as const;
 /** Pass-through, its panel groove wide enough to come beside the corner posts' nut pockets. */
 const NEAR = { ...PANEL, postFastening: 'through', panelCover: 2, panelGrooveWidth: 5 } as const;
+const INSERT = { postFastening: 'insert' } as const;
+const CHICAGO = { postFastening: 'chicago' } as const;
+const EXTENDED = { ...CHICAGO, barrelExtension: true } as const;
 const MIDDLE = { levels: 2, postFastening: 'through', boltCounterbore: false, nutPocket: false } as const;
 
 /** [name, params, the message expected; none = it passes]. */
@@ -44,7 +47,7 @@ const cases: readonly Case[] = [
   ['number_infinite', { boxWidth: Infinity }, 'boxWidth must be a finite number, not Infinity'],
   ['number_looked_up_as_text', { postThin: 'auto' }, 'postThin must be a finite number, not "auto"'],
   ['switch_as_text', { boltCounterbore: 'false' }, 'boltCounterbore must be true or false, not "false"'],
-  ['choice_not_text', { postFastening: true }, 'postFastening must be "blind", "through" or "joiner"'],
+  ['choice_not_text', { postFastening: true }, 'postFastening must be "blind", "insert", "through", "chicago" or "joiner"'],
   ['box_too_short', { boxHeight: 10, plateThickness: 8 }, 'boxHeight must be greater'],
   ['width_too_small', { boxWidth: 40 }, 'boxWidth too small'],
   ['depth_too_small', { boxDepth: 40 }, 'boxDepth too small'],
@@ -274,6 +277,69 @@ const cases: readonly Case[] = [
   ['joiner_thin_ok', { postFastening: 'joiner', ...THIN1 }],
   ['joiner_thin_too_narrow', { postFastening: 'joiner', ...THIN1, postThin: 9.6 }, 'postThin too small for the bore'],
   ['joiner_single_level_only', { levels: 2, postFastening: 'joiner' }, 'multiple levels require'],
+  // Threaded inserts.
+  ['insert_ok', { ...INSERT }],
+  ['insert_thin_ok', { ...INSERT, ...THIN1 }],
+  ['insert_panelled_thin_ok', { ...INSERT, ...THIN1, ...PANEL }],
+  ['insert_ignores_the_post_hole_ok', { ...INSERT, postHoleDiameter: 5 }],
+  // The M5 insert is 9.5 long, and its hole takes 1 more.
+  ['insert_shallow_ok', { ...INSERT, boltEngagement: 10.5 }],
+  ['insert_too_shallow', { ...INSERT, boltEngagement: 10.4 }, 'boltEngagement is too shallow for the insert: it needs 10.5'],
+  ['insert_engagement_too_deep', { ...INSERT, boltEngagement: 80 }, 'boltEngagement is too deep'],
+  ['insert_length_zero', { ...INSERT, insertLength: 0 }, 'insertLength must be positive'],
+  ['insert_passes_the_plate_hole', { ...INSERT, insertHoleDiameter: 5.3 }, 'insertHoleDiameter must exceed the bolt hole diameter'],
+  ['insert_caught_by_the_plate_ok', { ...INSERT, insertHoleDiameter: 5.4 }],
+  ['insert_wider_than_the_post', { ...INSERT, insertHoleDiameter: 20 }, 'postSize must exceed insertHoleDiameter'],
+  ['insert_off_unchecked_ok', { insertHoleDiameter: 1, insertLength: 0 }],
+  ['insert_single_level_only', { levels: 2, ...INSERT }, 'multiple levels require'],
+  ['insert_untabulated', { ...INSERT, boltDiameter: 12, plateThickness: 16 }, 'boltDiameter 12 is not in the table of heat-set inserts'],
+  ['insert_untabulated_given_ok', { ...INSERT, boltDiameter: 12, plateThickness: 16, cornerInnerChamfer: 4, insertHoleDiameter: 14, insertLength: 12 }],
+  ['no_insert_untabulated_ok', { boltDiameter: 12, plateThickness: 16, cornerInnerChamfer: 4 }],
+  // Chicago bolts.
+  ['chicago_ok', { ...CHICAGO }],
+  ['chicago_inverted_ok', { ...CHICAGO, throughBoltInverted: true }],
+  ['chicago_extended_ok', { ...EXTENDED }],
+  ['chicago_ignores_engagement', { ...CHICAGO, boltEngagement: 80 }],
+  ['chicago_levels_ok', { ...CHICAGO, levels: 2 }],
+  ['chicago_extended_levels_ok', { ...EXTENDED, levels: 2 }],
+  ['chicago_washer_ok', { ...CHICAGO, ...FLAT, boltWasher: true }],
+  ['barrel_no_wider_than_the_bolt', { ...CHICAGO, barrelDiameter: 5 }, 'barrelDiameter must exceed boltDiameter'],
+  ['barrel_clearance_negative', { ...CHICAGO, barrelClearance: -0.1 }, 'barrelClearance must be non-negative'],
+  ['barrel_too_wide_for_the_post', { ...CHICAGO, boltCounterbore: false, barrelDiameter: 19.6 }, "the barrel's bore is too large for the post"],
+  ['barrel_head_height_zero', { ...CHICAGO, barrelHeadHeight: 0 }, 'barrelHeadHeight must be positive'],
+  ['barrel_head_proud_ok', { ...CHICAGO, boltCounterbore: false, barrelHeadHeight: 0 }],
+  ['barrel_head_too_deep', { ...CHICAGO, ...FLAT, barrelHeadHeight: 8 }, 'barrelHeadHeight is too deep for the plate'],
+  ['barrel_head_over_rebate', { ...CHICAGO, barrelHeadHeight: 6 }, "the post rebate and the barrel head's counterbore would meet"],
+  ['barrel_head_beside_ridges_ok', { ...CHICAGO, ...RIDGE, barrelHeadHeight: 6 }],
+  // Its plate hole is 6.8.
+  ['barrel_head_through_its_hole', { ...CHICAGO, barrelHeadDiameter: 6.8 }, "barrelHeadDiameter must exceed the barrel's plate hole"],
+  ['barrel_head_catches_ok', { ...CHICAGO, barrelHeadDiameter: 7 }],
+  // The extension leaves no bolt head, so its counterbore and washer aren't checked.
+  ['extended_ignores_the_bolt_head_ok', { ...EXTENDED, counterboreDepth: 10, counterboreDiameter: 1, boltWasher: true }],
+  ['chicago_checks_the_bolt_head', { ...CHICAGO, counterboreDepth: 10 }, 'counterboreDepth must be less than plateThickness'],
+  ['barrel_too_short', { ...CHICAGO, barrelLength: 4.9 }, 'barrelLength must be at least boltDiameter'],
+  ['barrel_shortest_ok', { ...CHICAGO, barrelLength: 5 }],
+  // From its seat 4 in, 4 of plate and a 14 bay.
+  ['barrel_fills_the_bay_ok', { ...CHICAGO, boxHeight: 30, barrelLength: 18 }],
+  ['barrel_reaches_the_next_plate', { ...CHICAGO, boxHeight: 30, barrelLength: 18.1 }, 'barrelLength is too long: the barrel would reach the next plate (18 at most)'],
+  // Above, the barrel stands in the top bay; inverted, in the bottom one; extended, in both.
+  ['barrel_in_the_tall_bay_ok', { ...CHICAGO, bayHeights: [10, 60] }],
+  ['barrel_in_the_short_bay', { ...CHICAGO, bayHeights: [10, 60], throughBoltInverted: true }, 'the barrel would reach the next plate (14 at most)'],
+  ['barrels_in_a_short_bay', { ...EXTENDED, bayHeights: [10, 60] }, 'the barrel would reach the next plate (14 at most)'],
+  // 48 between the plates' faces, less the two seats: 40 between the heads.
+  ['barrels_meet', { ...EXTENDED, boxHeight: 48 }, 'the barrels would meet'],
+  ['barrels_apart_ok', { ...EXTENDED, boxHeight: 48.1 }],
+  // An M5 head's counterbore is 13 across: a thin post must be 3 deeper, for the edge chamfers.
+  ['chicago_thin_too_shallow', { ...CHICAGO, ...THIN1, postThin: 16 }, 'breach the plate edge'],
+  ['chicago_thin_ok', { ...CHICAGO, ...THIN1, postThin: 16.1 }],
+  ['chicago_panelled_ok', { ...CHICAGO, ...PANEL }],
+  // The groove is 3 from the corner column across the wall and 3.73 along it: 4.79 away. In
+  // depth, 4 of seat and 6.27 of groove pass one another in the plate.
+  ['barrel_head_reaches_groove', { ...NEAR, ...CHICAGO, panelGrooveDepth: 6.27 }, 'barrel counterbore and panel groove would overlap'],
+  ['barrel_head_above_groove_ok', { ...NEAR, ...CHICAGO, panelGrooveDepth: 6.27, plateThickness: 11 }],
+  ['barrel_reaches_groove', { ...NEAR, ...CHICAGO, panelGrooveDepth: 9, plateThickness: 14 }, 'a panel groove would reach the barrel'],
+  ['chicago_untabulated', { ...CHICAGO, boltDiameter: 3 }, 'boltDiameter 3 is not in the table of Chicago bolts'],
+  ['chicago_untabulated_given_ok', { ...CHICAGO, boltDiameter: 3, barrelDiameter: 4.5, barrelHeadDiameter: 8, barrelHeadHeight: 1.5 }],
   // Multiple levels.
   ['levels_ok', { levels: 2, postFastening: 'through' }],
   ['levels_zero', { levels: 0 }, 'levels must be at least 1'],
@@ -438,6 +504,24 @@ const cases: readonly Case[] = [
     { ...FLAT, postFastening: 'through', throughBoltInverted: true, nutPocketDepth: 6, minWeb: 2.01 },
     'the bottom plate under the nut is 2.00',
   ],
+  // A barrel's head 5 high, and its bridging steps, in the plate at the far end of its column, or in both.
+  ['min_web_barrel_ok', { ...FLAT, ...EXTENDED, barrelHeadHeight: 5, minWeb: 2.4 }],
+  ['min_web_barrel', { ...FLAT, ...EXTENDED, barrelHeadHeight: 5, minWeb: 2.41 }, 'the bottom plate under the barrel head is 2.40'],
+  ['min_web_barrel_to_edge_ok', { ...FLAT, ...CHICAGO, bridgeLayers: 0, minWeb: 2.67 }],
+  ['min_web_barrel_to_edge', { ...FLAT, ...CHICAGO, bridgeLayers: 0, minWeb: 2.68 }, 'the plate between the column of a corner post and the plate edge is 2.67'],
+  ['min_web_barrel_over_rebate', { ...CHICAGO, counterboreDepth: 3, minWeb: 1.91 }, 'the top plate under the barrel head is 1.90'],
+  [
+    'min_web_barrel_inverted',
+    { ...CHICAGO, throughBoltInverted: true, counterboreDepth: 3, minWeb: 1.91 },
+    'the bottom plate under the barrel head is 1.90',
+  ],
+  // An insert's 6.5 hole, 10/√2 from the chamfer.
+  ['min_web_insert_to_chamfer_ok', { ...FLAT, ...INSERT, boltCounterbore: false, plateThickness: 12, minWeb: 3.82 }],
+  [
+    'min_web_insert_to_chamfer',
+    { ...FLAT, ...INSERT, boltCounterbore: false, plateThickness: 12, minWeb: 3.83 },
+    'a corner post between its bore and its inner chamfer is 3.82',
+  ],
   ['min_web_under_groove_ok', { ...PANEL, boltCounterbore: false, panelGrooveDepth: 6.5, minWeb: 1.5 }],
   [
     'min_web_under_groove',
@@ -589,6 +673,8 @@ for (const [name, params, meet] of [
   ['an M6 head over a rebate', { boltDiameter: 6 }, 'the post rebate and the head counterbore'],
   ['a washer over a rebate', { boltWasher: true }, 'the post rebate and the head counterbore'],
   ['a nut over a rebate', { postFastening: 'through', plateThickness: 6, boltCounterbore: false }, 'the post rebate and the nut pocket'],
+  ['a barrel head over a rebate', { ...CHICAGO, barrelHeadHeight: 6 }, "the post rebate and the barrel head's counterbore"],
+  ['a barrel head beside a panel groove', { ...NEAR, ...CHICAGO, panelGrooveDepth: 6.27 }, 'barrel counterbore and panel groove'],
   ['a nut beside a panel groove', { ...NEAR, panelGrooveDepth: 6.28 }, 'nut pocket and panel groove'],
 ] as const) {
   test(`the plate thickness a message asks for is the least that will do: ${name}`, () => {

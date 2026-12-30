@@ -20,7 +20,9 @@ skin, the panels. One set of parameters builds a bare open frame, a partly clad 
 - [Corner posts](#corner-posts)
 - [Intermediate posts](#intermediate-posts)
 - [Fasteners](#fasteners)
+- [Threaded inserts](#threaded-inserts)
 - [Pass-through fasteners](#pass-through-fasteners)
+- [Chicago bolts](#chicago-bolts)
 - [Joiner fasteners](#joiner-fasteners)
 - [Multiple levels](#multiple-levels)
 - [Post rebates](#post-rebates)
@@ -39,9 +41,10 @@ skin, the panels. One set of parameters builds a bare open frame, a partly clad 
   columns that can move outboard (`cornerPostOutset`).
 - **[Intermediate posts](#intermediate-posts)** along any edge: thin, reaching in no further than
   the corners so the box holds more, and still seating its panels; or stiffer blocks.
-- **[Fasteners](#fasteners)** sized together from ISO tables for `boltDiameter`: blind bolts, one
-  [pass-through](#pass-through-fasteners) tie-rod per column (optionally inverted), or two cap bolts
-  meeting a [hex joiner](#joiner-fasteners); optionally a washer under every head.
+- **[Fasteners](#fasteners)** sized together for `boltDiameter`: blind bolts, on their own or into
+  [threaded inserts](#threaded-inserts); one [pass-through](#pass-through-fasteners) tie-rod or
+  [Chicago bolt](#chicago-bolts) per column (optionally inverted); or two cap bolts meeting a
+  [hex joiner](#joiner-fasteners); optionally a washer under every head.
 - **[Multiple levels](#multiple-levels)**: N+1 plates and N tiers, in equal bays or `bayHeights` of
   your own.
 - **[Post rebates](#post-rebates)**: each post end seated in a pocket cut to its own outline, or held
@@ -116,11 +119,27 @@ the wall: choose it for an open frame, with no panels to brace its posts.
 
 ## Fasteners
 
-**Blind** bolting (the default, `postFastening: 'blind'`): a bolt through each plate threads into a
-pilot hole `boltEngagement` deep in each post end, its head in a counterbore (`boltCounterbore`).
+`postFastening` is how each post is held between its plates:
 
-Every fastener dimension is looked up for `boltDiameter` from the ISO tables, so changing the bolt
-resizes the pilot hole, the counterbore, the nut pocket and the joiner cut together:
+| `postFastening` | In each column | The post | Good for |
+| --- | --- | --- | --- |
+| `'blind'`, the default | A bolt through each plate, threaded into the post | A pilot hole in each end | The least hardware |
+| [`'insert'`](#threaded-inserts) | A bolt through each plate, into a threaded insert | The insert's hole in each end | A frame that comes apart often: the threads are metal |
+| [`'through'`](#pass-through-fasteners) | One long bolt or rod, and a nut | Bored end to end | [Multiple levels](#multiple-levels); a post only ever in compression |
+| [`'chicago'`](#chicago-bolts) | A Chicago bolt's barrel and a bolt, or two barrels and a rod | Bored end to end for the barrel | As `'through'`, with a head at both ends and no nut |
+| [`'joiner'`](#joiner-fasteners) | Two bolts and a hex joiner inside the post | A hex cut end to end | Metal threads with no heat-setting |
+
+![Six short columns in section, each a post between two plates: a blind bolt in each end; the same bolts in threaded inserts; one long bolt and a nut; a bolt into a Chicago bolt's barrel; two barrels joined by a length of rod; and two bolts meeting a hex joiner](../media/fastenings.png)
+
+The column of each, cut in half, in the table's order, the Chicago bolt without its thread extension
+and then with it. Bolts and rods are grey, and what they thread into red.
+
+**Blind** bolting: a bolt through each plate threads into a pilot hole `boltEngagement` deep in each
+post end, its head in a counterbore (`boltCounterbore`).
+
+Every fastener dimension is looked up for `boltDiameter`, so changing the bolt resizes the pilot
+hole, the counterbore, the nut pocket and the joiner cut together. These come from the ISO tables;
+inserts and Chicago bolts, which no standard sizes, have tables of their own below:
 
 | Dimension | Taken from | M5 | M6 |
 | --- | --- | --- | --- |
@@ -148,6 +167,35 @@ turning.
 
 ![Two M5 columns in section, each through a top plate: on the left the bolt head seats straight on the plate, on the right on a washer in a wider, deeper counterbore](../media/washer-seat.png)
 
+## Threaded inserts
+
+`postFastening: 'insert'`: the blind bolts, each into a brass insert set in the post's end with a
+soldering iron. The plates and the bolts are the blind ones, so only the posts are printed again to
+change over.
+
+Each end has one straight hole, `insertHoleDiameter` across and `boltEngagement` deep: the insert's
+length, room below it for the plastic it displaces, and the rest for the bolt's end. The plate's
+hole is narrower than the insert, so a tightened bolt draws the insert against the plate, not out of
+the post. Set it flush with the post's end or a touch below, as one left proud holds the post off
+the plate.
+
+| Bolt | `insertHoleDiameter` | `insertLength` | Insert diameter | Wall |
+| --- | --- | --- | --- | --- |
+| M2 | 3.2 | 3.0 | 3.6 | 1.3 |
+| M2.5 | 4.0 | 4.0 | 4.6 | 1.6 |
+| M3 | 4.0 | 5.7 | 4.6 | 1.6 |
+| M4 | 5.7 | 8.1 | 6.3 | 2.1 |
+| M5 | 6.5 | 9.5 | 7.1 | 2.6 |
+| M6 | 8.1 | 12.7 | 8.7 | 3.3 |
+| M8 | 9.7 | 12.7 | 10.2 | 4.5 |
+| M10 | 12.0 | 12.7 | 12.6 | 6.0 |
+
+These are one maker's
+([CNC Kitchen](https://www.cnckitchen.com/s/CNCKitchen_Heat-Set-Insert-Dimensions-and-Design-Guidelines.pdf));
+for another's, give the hole and length it asks for. The wall is the least to leave round the hole,
+so the post doesn't bulge or split as the insert goes in. It isn't checked: the default corner post
+leaves it up to M5, and a larger insert wants a larger `postSize` or a smaller `cornerInnerChamfer`.
+
 ## Pass-through fasteners
 
 `postFastening: 'through'`: each post is bored end to end, and one long bolt or threaded rod runs
@@ -165,6 +213,53 @@ flats plus `boltClearance`. The top plate is then its own part.
 `throughBoltInverted` turns the column over: the bolt drops in from above, its head in the top
 plate and the nut in the bottom plate's underside, so every column is done up from the top.
 
+## Chicago bolts
+
+`postFastening: 'chicago'`: a Chicago bolt (a sex bolt, barrel nut or binding post) is a headed
+barrel threaded inside, and the screw that meets it. One per column clamps the whole stack, as a
+pass-through bolt does, with a head at each end in place of a nut: the barrel comes down through the
+top plate into the post, and an ordinary socket cap bolt comes up through the bottom one to meet it.
+The post is bored end to end to pass the barrel, `barrelClearance` per side, so it goes in either
+way up. `throughBoltInverted` swaps the ends.
+
+**Without a thread extension** (the default) the bolt spans from its own plate to the barrel, so it
+must be the right length to within the thread in the barrel: `bom()` gives the range, and the
+standard screw in it. The screw a Chicago bolt is sold with is short, so buy the bolt to suit the
+frame.
+
+**With one**, `barrelExtension: true`, there is a barrel in both plates and a length of threaded rod
+joins them. The rod is cut to length, so it suits a frame of any height, and the plates are cut
+alike, usually one part to print. In a frame of one level the bore also passes the screw-on
+extension posts sold for binding posts, no wider than the barrel; a middle plate passes only the
+bolt or the rod.
+
+Cut the rod, or choose the bolt, inside the range: shorter, it has less than its own diameter of
+thread in a barrel, and longer, it bottoms out before the plates are clamped. The range takes the
+barrel to be threaded right up to its head. Many aren't, so check yours, and stop short by what it
+lacks. Both heads need a driver, to hold one while the other turns.
+
+| Bolt | `barrelDiameter` | `barrelHeadDiameter` | `barrelHeadHeight` |
+| --- | --- | --- | --- |
+| M4 | 5.0 | 10.0 | 3.0 |
+| M5 | 6.5 | 12.0 | 4.0 |
+| M6 | 7.5 | 14.0 | 4.2 |
+| M8 | 10.0 | 17.5 | 4.4 |
+
+No standard sizes them, and these are one maker's (Accu's slotted pan heads), so measure yours and
+give these and `barrelLength`, its length under the head. The head must be flat underneath: a
+countersunk one has no seat here. Its counterbore is the head plus `counterboreClearance` across, and
+as deep as the head is high, so it seats flush; `boltCounterbore: false` leaves both heads proud. The
+plate's hole is the barrel plus `boltClearance`.
+
+The head is wider than a cap bolt's, so it asks for more post:
+
+- An M5 head is too wide for a [thin post](#intermediate-posts) of the default depth: raise
+  `postThin`, or choose blocks. With panels as well, a thin post that deep needs a shallower
+  `panelGrooveDepth`.
+- An M6 head or larger needs a larger `postSize` or a smaller `cornerInnerChamfer`, and a plate
+  thicker than the default.
+- A smaller head saves both: give its `barrelHeadDiameter`.
+
 ## Joiner fasteners
 
 `postFastening: 'joiner'`: two cap bolts per column, one through each plate's counterbore, meet a
@@ -176,7 +271,8 @@ both.
 ## Multiple levels
 
 `levels: N` stacks the box: N+1 plates and N tiers of posts, dividing `boxHeight` into N equal
-bays, tied by one rod per column, so it needs the pass-through mode. Each middle plate is clamped
+bays, tied by one rod per column, so it needs the [pass-through](#pass-through-fasteners) or
+[Chicago](#chicago-bolts) mode. Each middle plate is clamped
 between the posts above and below it: a plain through hole at each column, and grooves on both
 faces.
 
@@ -278,8 +374,8 @@ between its posts, a loaded seam still bends more than a plate in one piece.
 
 ## Bridged unsupported holes
 
-A recess that prints facing the bed — the head counterbore, or with an inverted pass-through column
-the nut pocket — has a roof pierced only by the narrower bolt hole, over open air. `bridgeLayers`
+A recess that prints facing the bed — the head counterbore, a barrel's, or with an inverted
+pass-through column the nut pocket — has a roof pierced only by the narrower bolt hole, over open air. `bridgeLayers`
 steps the last print layers of the recess back to shapes a slicer can bridge: a slot the width of
 the hole, then a square on it, then a doubling n-gon. Every step circumscribes the hole, so each
 lands on the ring below it and none intrudes on the bolt.
@@ -287,14 +383,16 @@ lands on the ring below it and none intrudes on the bolt.
 Which recess needs it is a question of how the part prints. The bottom plate prints as modelled, so
 its recess is bridged. The top plate prints turned over where it holds the post tops
 ([post rebates](#post-rebates)), so its own is too; without, a pass-through frame's prints as
-modelled, its recess facing up, and has none. A blind or joiner frame's top plate is the bottom plate
-turned over, usually one part to print, so it is always bridged. A plate you print face down asks for its own (see
+modelled, its recess facing up, and has none, as does a Chicago frame's without its thread extension.
+In any other the top plate is the bottom plate turned over, usually one part to print, so it is always
+bridged. A plate you print face down asks for its own (see
 [`examples/custom-deck/`](../examples/custom-deck/)). `bridgeLayerHeight` should be at least the
 layer height you print at.
 
 The head or nut seats on the first step, `bridgeLayers × bridgeLayerHeight` short of the roof. A
 looked-up `counterboreDepth` or `nutPocketDepth` is deepened by that, so it still seats flush; one
-you give is the depth to the roof, so allow for the steps. The approach follows
+you give is the depth to the roof, so allow for the steps. A barrel's counterbore is always deepened,
+as `barrelHeadHeight` is the head's own. The approach follows
 [BOSL2 issue #1467](https://github.com/BelfrySCAD/BOSL2/issues/1467).
 
 ![In section, seen from below: an M5 head counterbore and an M5 nut pocket, each cut in half through its column, the slot and then the square stepping their roofs onto the bolt hole as two fine ledges](../media/bridged-recesses.png)

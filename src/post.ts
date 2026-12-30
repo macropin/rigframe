@@ -1,9 +1,9 @@
 /**
  * The posts: the vertical members that hold the plates apart.
  *
- * Each is a prism with its bolt column bored as `BoreSpec` says: a pilot hole
- * into each end (blind), a through hole end to end (through), or a hex cut end to
- * end (joiner). Every post is built in its footprint frame — the square [0, s]² of
+ * Each is a prism with its bolt column bored as `BoreSpec` says: a pilot or insert
+ * hole into each end (blind, insert), a through hole end to end (through, Chicago), or
+ * a hex cut end to end (joiner). Every post is built in its footprint frame — the square [0, s]² of
  * side `postSize`, standing on z = 0 — with its column at the footprint centre
  * [s/2, s/2] plus any `bores` offsets, so it lands on its plate holes wherever the
  * frame puts it.

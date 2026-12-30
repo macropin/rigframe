@@ -40,8 +40,8 @@ export interface NumberField extends Base {
 }
 
 /**
- * An optional dimension: left unset, it takes the ISO figure, `baseTolerance` or half of
- * it, half `panelGrooveDepth`, the depth the corner posts reach in, or the room beside
+ * An optional dimension: left unset, it takes the ISO figure, that of a common insert or
+ * Chicago bolt, `baseTolerance` or half of it, half `panelGrooveDepth`, the depth the corner posts reach in, or the room beside
  * the seam posts' bolts.
  */
 export interface AutoField extends Base {
@@ -50,7 +50,7 @@ export interface AutoField extends Base {
   readonly max: number;
   readonly step: number;
   /** Where an unset value comes from. */
-  readonly from: 'iso' | 'base' | 'halfBase' | 'groove' | 'corner' | 'bolts';
+  readonly from: 'iso' | 'common' | 'base' | 'halfBase' | 'groove' | 'corner' | 'bolts';
 }
 
 /** A feature switched on or off. */
@@ -97,16 +97,19 @@ const rebated = (c: Context) => c.values.postRebate !== 'none';
 const pocketed = (c: Context) => c.flags.hasRebate;
 const ridged = (c: Context) => c.flags.hasRidge;
 const dovetailed = (c: Context) => c.flags.dovetailSeams;
-const blind = (c: Context) => !c.flags.boredThrough;
-const counterbored = (c: Context) => c.values.boltCounterbore;
-const washered = (c: Context) => c.values.boltWasher;
+const blind = (c: Context) => !c.flags.boredThrough && !c.flags.insertMode;
+const bolted = (c: Context) => !c.flags.barrelAtBothEnds;
+const counterbored = (c: Context) => c.flags.counterbored;
+const washered = (c: Context) => bolted(c) && c.values.boltWasher;
+const inserted = (c: Context) => c.flags.insertMode;
 const through = (c: Context) => c.flags.throughMode;
+const chicago = (c: Context) => c.flags.chicagoMode;
 const nutPocketed = (c: Context) => c.flags.throughMode && c.values.nutPocket;
 const joiner = (c: Context) => c.flags.joinerMode;
 /** A recess prints facing the bed, to bridge. */
 const bridgeable = (c: Context) => {
   const onBed = recessesOnBed(c.values);
-  return onBed.head || onBed.nut;
+  return onBed.head || onBed.nut || onBed.barrel;
 };
 const seated = (c: Context) => c.values.panelSeatsInPosts;
 const panelled = (c: Context) => c.values.panelSeatsInPosts && c.flags.hasGroove;
@@ -148,7 +151,7 @@ export const groups: readonly Group[] = [
         min: 1,
         max: 6,
         step: 1,
-        help: 'Stacked bays of equal height: N+1 plates and N tiers of posts, tied by one rod per column. More than one needs through fastening.',
+        help: 'Stacked bays of equal height: N+1 plates and N tiers of posts, tied by one rod per column. More than one needs through or Chicago fastening.',
         derived: (c) => (byBays(c) ? c.values.levels : undefined),
       },
       {
@@ -332,7 +335,7 @@ export const groups: readonly Group[] = [
         name: 'boltDiameter',
         label: 'Bolt size',
         options: isoSizes.map((size) => ({ value: size, label: `M${size}` })),
-        help: 'Every fastener dimension left on auto is looked up for this size in the ISO tables.',
+        help: 'Every fastener dimension left on auto is looked up for this size.',
       },
       {
         kind: 'number',
@@ -363,10 +366,10 @@ export const groups: readonly Group[] = [
         min: 2,
         max: 80,
         step: 0.5,
-        help: 'How deep a blind bolt engages each post end.',
-        applies: blind,
+        help: "How deep each post end is bored: for a blind bolt, or for an insert and the bolt's end past it.",
+        applies: (c) => !c.flags.boredThrough,
       },
-      { kind: 'toggle', name: 'boltCounterbore', label: 'Counterbore', help: 'Counterbore the plate outer face for the bolt head.' },
+      { kind: 'toggle', name: 'boltCounterbore', label: 'Counterbore', help: "Counterbore the plate outer face for the bolt head, or a Chicago bolt's." },
       {
         kind: 'auto',
         name: 'counterboreDiameter',
@@ -386,8 +389,8 @@ export const groups: readonly Group[] = [
         min: 0,
         max: 5,
         step: 0.1,
-        help: 'Clearance round the head or its washer, across the diameter, while the counterbore diameter is on auto.',
-        applies: (c) => c.values.boltCounterbore && c.values.counterboreDiameter === undefined,
+        help: 'Clearance round the head or its washer, across the diameter, while the counterbore diameter is on auto; and round a barrel\'s head.',
+        applies: (c) => c.values.boltCounterbore && (chicago(c) || c.values.counterboreDiameter === undefined),
       },
       {
         kind: 'auto',
@@ -405,6 +408,7 @@ export const groups: readonly Group[] = [
         name: 'boltWasher',
         label: 'Washer',
         help: 'Seat a plain washer under each bolt head, to spread its clamp. The counterbore is widened and deepened to take it, so thicken the plate to match.',
+        applies: bolted,
       },
       {
         kind: 'auto',
@@ -431,14 +435,36 @@ export const groups: readonly Group[] = [
     ],
   },
   {
-    title: 'Pass-through and joiner fasteners',
+    title: 'Post fastening',
     fields: [
       {
         kind: 'choice',
         name: 'postFastening',
         label: 'Fastening',
-        options: choices(['blind', 'Blind'], ['through', 'Through'], ['joiner', 'Joiner']),
-        help: 'Blind: a bolt through each plate into a blind hole in each post end. Through: one rod per column, head in one plate, nut in the other. Joiner: two cap bolts per column meeting a hex joiner captured in the post.',
+        options: choices(['blind', 'Blind'], ['insert', 'Insert'], ['through', 'Through'], ['chicago', 'Chicago'], ['joiner', 'Joiner']),
+        help: 'Blind: a bolt through each plate into a blind hole in each post end. Insert: the same, into a threaded insert heat-set in each post end. Through: one rod per column, head in one plate, nut in the other. Chicago: one Chicago bolt per column, its barrel in one plate and its bolt in the other. Joiner: two cap bolts per column meeting a hex joiner captured in the post.',
+      },
+      {
+        kind: 'auto',
+        name: 'insertHoleDiameter',
+        label: 'Insert hole',
+        from: 'common',
+        min: 2,
+        max: 30,
+        step: 0.1,
+        help: "The hole in each post end that the insert is pressed into: the maker's figure for it.",
+        applies: inserted,
+      },
+      {
+        kind: 'auto',
+        name: 'insertLength',
+        label: 'Insert length',
+        from: 'common',
+        min: 1,
+        max: 40,
+        step: 0.1,
+        help: 'The engagement must be at least 1 mm deeper, for the plastic the insert displaces.',
+        applies: inserted,
       },
       {
         kind: 'auto',
@@ -478,8 +504,70 @@ export const groups: readonly Group[] = [
         kind: 'toggle',
         name: 'throughBoltInverted',
         label: 'Bolt from above',
-        help: 'The bolt drops in from above: head in the top plate, nut in the bottom.',
-        applies: through,
+        help: 'The bolt drops in from above: head in the top plate, nut or barrel in the bottom.',
+        applies: (c) => c.flags.tied && bolted(c),
+      },
+      {
+        kind: 'toggle',
+        name: 'barrelExtension',
+        label: 'Thread extension',
+        help: 'A barrel in both plates, joined by a length of threaded rod, for a column no bolt is the length for. Off: one barrel, and a bolt that reaches it.',
+        applies: chicago,
+      },
+      {
+        kind: 'auto',
+        name: 'barrelDiameter',
+        label: 'Barrel diameter',
+        from: 'common',
+        min: 2,
+        max: 40,
+        step: 0.1,
+        help: "Outside diameter of the Chicago bolt's barrel. No standard sets it, so measure yours.",
+        applies: chicago,
+      },
+      {
+        kind: 'number',
+        name: 'barrelLength',
+        label: 'Barrel length',
+        unit: 'mm',
+        min: 4,
+        max: 100,
+        step: 0.5,
+        help: "The barrel's length under its head.",
+        applies: chicago,
+      },
+      {
+        kind: 'auto',
+        name: 'barrelHeadDiameter',
+        label: 'Barrel head diameter',
+        from: 'common',
+        min: 3,
+        max: 60,
+        step: 0.1,
+        help: "The barrel's head, flat underneath. The counterbore clearance is added round it.",
+        applies: chicago,
+      },
+      {
+        kind: 'auto',
+        name: 'barrelHeadHeight',
+        label: 'Barrel head height',
+        from: 'common',
+        min: 0.5,
+        max: 20,
+        step: 0.1,
+        help: 'Its counterbore is this deep, plus the bridging steps where it has them, so the head seats flush.',
+        applies: (c) => chicago(c) && c.values.boltCounterbore,
+      },
+      {
+        kind: 'auto',
+        name: 'barrelClearance',
+        label: 'Barrel clearance',
+        from: 'base',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        help: "Clearance between the barrel and the post's bore, per side.",
+        applies: chicago,
       },
       {
         kind: 'auto',

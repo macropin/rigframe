@@ -99,17 +99,20 @@ export function webs(p: SettledParams, f: Flags, d: Dims): Web[] {
   // A rebate in the face a post stands on, and in the one it comes up to.
   const rebateTop = f.rebateBase ? p.postRebateDepth : 0;
   const rebateBottom = f.rebateTip ? p.postRebateDepth : 0;
-  const holeR = d.boltHoleD / 2;
+  const boltR = d.boltHoleD / 2;
+  const barrelR = d.barrelHoleD / 2;
+  // The widest hole through a plate.
+  const holeR = f.chicagoMode ? Math.max(boltR, barrelR) : boltR;
   /**
    * A recess's cuts, by how deep each goes and how far it reaches from the hole's centre:
    * to the seat, then each bridging step, a slot out to the recess's wall and then n-gons
    * on the hole (see `supportStep`).
    */
-  const cuts = (seat: number, r: number, bridged: boolean) => [
+  const cuts = (seat: number, r: number, bridged: boolean, hole = boltR) => [
     { depth: seat, r },
     ...Array.from({ length: bridged ? p.bridgeLayers : 0 }, (_, i) => ({
       depth: seat + (i + 1) * p.bridgeLayerHeight,
-      r: i === 0 ? r : holeR / Math.cos(Math.PI / 2 ** (i + 1)),
+      r: i === 0 ? r : hole / Math.cos(Math.PI / 2 ** (i + 1)),
     })),
   ];
   const head = {
@@ -124,8 +127,16 @@ export function webs(p: SettledParams, f: Flags, d: Dims): Web[] {
     cuts: p.nutPocket ? cuts(d.nutSeatDepth, d.nutPocketAf / Math.sqrt(3), f.nutBridged) : [],
     setBy: 'nutPocketDepth',
   };
-  // A head in both plates, or a pass-through column's head in one and nut in the other.
-  const [bottom, top] = !f.throughMode ? [head, head] : p.throughBoltInverted ? [nut, head] : [head, nut];
+  const barrel = {
+    what: 'barrel head',
+    depth: p.boltCounterbore ? d.barrelRecessDepth : 0,
+    cuts: p.boltCounterbore ? cuts(d.barrelSeatDepth, d.barrelRecessD / 2, f.barrelBridged, barrelR) : [],
+    setBy: 'barrelHeadHeight',
+  };
+  // A head in both plates, or a tied column's head in one and its nut or barrel in the other.
+  const near = f.barrelAtBothEnds ? barrel : head;
+  const far = f.throughMode ? nut : f.chicagoMode ? barrel : head;
+  const [bottom, top] = p.throughBoltInverted ? [far, near] : [near, far];
   const under = (role: string, recess: typeof head, rebate: number) =>
     add(
       t - recess.depth - rebate,

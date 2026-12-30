@@ -85,9 +85,9 @@ describe('dovetail seams', () => {
     });
   });
 
-  for (const postFastening of ['blind', 'through', 'joiner'] as const) {
+  for (const postFastening of ['blind', 'insert', 'through', 'chicago', 'joiner'] as const) {
     test(`on their joined post, bolts in, the halves take the pins and lock within the bolts' slack: ${postFastening}`, () => {
-      const joined = rigframe({ ...DOVE, postRebate: 'both', postFastening });
+      const joined = rigframe({ ...DOVE, postRebate: 'both', postFastening, postThin: postFastening === 'chicago' ? 17 : undefined });
       const q = joined.params;
       const halves = [joined.plate('bottom', 0), joined.plate('bottom', 1)];
       const pins = pinsOf(q);

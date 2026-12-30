@@ -56,11 +56,19 @@ describe('bill of materials', () => {
     ['panels all edges', WALLS, { panel: 4 }],
     ['through fasteners', { postFastening: 'through' }, { plate: 2, post: 4, rod: 4, nut: 4 }],
     ['joiner fasteners', { postFastening: 'joiner' }, { plate: 2, post: 4, bolt: 8, joiner: 4 }],
-    // A washer under each head, none under a nut.
+    ['inserts', { postFastening: 'insert' }, { plate: 2, post: 4, bolt: 8, insert: 8 }],
+    ['chicago', { postFastening: 'chicago' }, { plate: 2, post: 4, bolt: 4, barrel: 4, rod: 0 }],
+    ['chicago, extended', { postFastening: 'chicago', barrelExtension: true }, { plate: 2, post: 4, rod: 4, barrel: 8, bolt: 0 }],
+    ['chicago levels', { postFastening: 'chicago', levels: 3 }, { plate: 4, post: 12, bolt: 4, barrel: 4 }],
+    ['split chicago, extended', { ...SPLIT, postFastening: 'chicago', barrelExtension: true, postThin: 17 }, { rod: 8, barrel: 16 }],
+    // A washer under each head, none under a nut or a barrel.
     ['no washers', {}, { washer: 0 }],
     ['washers', { boltWasher: true, plateThickness: 10 }, { bolt: 8, washer: 8 }],
     ['washers, joiner', { boltWasher: true, plateThickness: 10, postFastening: 'joiner', ...SPLIT }, { bolt: 16, washer: 16 }],
     ['washers, through levels', { boltWasher: true, plateThickness: 10, postFastening: 'through', levels: 2 }, { rod: 4, nut: 4, washer: 4 }],
+    ['washers, inserts', { boltWasher: true, plateThickness: 10, postFastening: 'insert' }, { bolt: 8, washer: 8 }],
+    ['washers, chicago', { boltWasher: true, plateThickness: 10, postFastening: 'chicago' }, { bolt: 4, washer: 4 }],
+    ['washers, chicago extended', { boltWasher: true, plateThickness: 10, postFastening: 'chicago', barrelExtension: true }, { washer: 0 }],
     ['two levels', { levels: 2, postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
     ['three levels', { levels: 3, postFastening: 'through' }, { plate: 4, post: 12, rod: 4, nut: 4 }],
     ['unequal bays', { bayHeights: [110, 40], postFastening: 'through' }, { plate: 3, post: 8, rod: 4, nut: 4 }],
@@ -127,6 +135,29 @@ describe('bill of materials', () => {
   test('a through rod spans the stack from its head seat', () => {
     const [row] = bom(rigframe({ postFastening: 'through' })).filter((r) => r.part === 'rod');
     assert.match(row!.note, /at least 165 mm/);
+  });
+
+  test('an insert takes the blind bolt', () => {
+    const rows = bom(rigframe({ postFastening: 'insert' }));
+    const note = (part: string) => rows.find((r) => r.part === part)!.note;
+    assert.equal(note('bolt'), bom(rigframe()).find((r) => r.part === 'bolt')!.note);
+    assert.match(note('insert'), /^M5 .*9\.5 mm long.*6\.5 mm hole/);
+  });
+
+  test("a Chicago column's bolt or rod reaches into each barrel by its diameter, and stops short of the head", () => {
+    const note = (params: Partial<RigframeParams>, part: 'bolt' | 'rod') =>
+      bom(rigframe({ postFastening: 'chicago', ...params })).find((r) => r.part === part)!.note;
+    // From the bolt's seat, 5 in, to the barrel's, 4 in: 161 of the 170, the barrel's last 20 of them.
+    assert.match(note({}, 'bolt'), /^M5 × 150 .*146 to less than 161 mm/);
+    assert.match(note({ throughBoltInverted: true }, 'bolt'), /146 to less than 161 mm/);
+    assert.match(note({ barrelLength: 10 }, 'bolt'), /^M5 × 160 .*156 to less than 161 mm/);
+    // On the plates' faces, all 170; with a washer, its 1 mm more.
+    assert.match(note({ boltCounterbore: false }, 'bolt'), /155 to less than 170 mm/);
+    assert.match(note({ boltCounterbore: false, boltWasher: true }, 'bolt'), /156 to less than 171 mm/);
+    // Between the barrels' seats, 162.
+    assert.match(note({ barrelExtension: true }, 'rod'), /132 to less than 162 mm/);
+    // No screw is made that long.
+    assert.match(note({ boxHeight: 330 }, 'bolt'), /no standard length is 306 to less than 321 mm/);
   });
 });
 
@@ -268,6 +299,12 @@ describe('printable parts', () => {
       },
     ],
   ];
+  // A barrel at one end makes the plates two parts; one at both makes them one again.
+  cases.push(
+    ['inserts', { postFastening: 'insert' }, { plate: 2, 'corner-post': 4 }],
+    ['chicago', { postFastening: 'chicago' }, { 'bottom-plate': 1, 'top-plate': 1, 'corner-post': 4 }],
+    ['chicago, extended', { postFastening: 'chicago', barrelExtension: true }, { plate: 2, 'corner-post': 4 }],
+  );
   for (const [name, params, expected] of cases) {
     test(name, () => {
       const frame = rigframe(params);

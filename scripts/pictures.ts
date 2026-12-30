@@ -8,15 +8,10 @@
 import { rotate, translate, type Shape3D, type ValidSolid } from 'brepjs';
 
 import { assembly as deckBox, frame as deckFrame } from '../examples/custom-deck/deck.js';
+import { hexNut, screw } from '../models/hardware.js';
 import {
-  cutTools,
-  fuseSolids,
-  hexagonOutline,
   isoNut,
-  isoScrew,
-  prism,
   rigframe,
-  roundHole,
   type PartKind,
   type Rigframe,
   type RigframeParams,
@@ -32,18 +27,10 @@ export interface Drawn {
 type Move = readonly [number, number, number];
 const moved = (parts: readonly Drawn[], by: Move): Drawn[] => parts.map((p) => ({ ...p, shape: translate(p.shape, [...by]) }));
 
-/** An ISO 4762 screw standing on its tip, the underside of its head at z = 0; its socket is the ISO key's, near enough. */
-function screw(d: number, length: number): ValidSolid {
-  const { headDiameter, headHeight } = isoScrew(d);
-  const socket = prism(hexagonOutline(0.8 * d).drawing(), headHeight / 2, headHeight);
-  const head = cutTools(roundHole(headDiameter, 0, headHeight) as ValidSolid, [socket]);
-  return fuseSolids([head, roundHole(d, -length, length + 0.1) as ValidSolid]);
-}
-
 /**
- * The steel in a frame's columns: a screw through each outer plate, or one long bolt and its
- * nut, at the seats the plates are cut with. `gap` is the assembly's; `out` draws the screws
- * that far out of the plates.
+ * The steel in a blind or pass-through frame's columns: a screw through each outer plate, or
+ * one long bolt and its nut, at the seats the plates are cut with. `gap` is the assembly's;
+ * `out` draws the screws that far out of the plates.
  */
 export function hardware(frame: Rigframe, gap = 0, out = 0): Drawn[] {
   const { params: p, dims: d, flags: f } = frame;
@@ -54,7 +41,7 @@ export function hardware(frame: Rigframe, gap = 0, out = 0): Drawn[] {
   const steel: [ValidSolid, number][] = [];
   if (f.throughMode) {
     const { acrossFlats, thickness } = isoNut(p.boltDiameter);
-    const nut = cutTools(prism(hexagonOutline(acrossFlats).drawing(), 0, thickness), [roundHole(p.boltDiameter, -1, thickness + 2)]);
+    const nut = hexNut(p.boltDiameter, acrossFlats, thickness);
     steel.push([screw(p.boltDiameter, top - d.headSeatDepth), top - d.headSeatDepth], [nut, d.nutSeatDepth - thickness]);
   } else {
     // As long as its bore takes.

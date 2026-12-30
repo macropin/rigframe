@@ -6,7 +6,8 @@ Every parameter `rigframe()` takes, with its default. Pass any subset; the rest 
 The source of truth is [`src/config.ts`](../src/config.ts), which carries the same descriptions.
 
 Units are millimetres. A dimension marked *ISO* is optional: leave it unset to take the ISO figure
-for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
+for `boltDiameter`. So is one marked *common*, which no standard sets: unset, it takes a common
+insert's or Chicago bolt's. A clearance marked *base* takes `baseTolerance` when unset.
 
 `frame.params` holds every parameter with these defaults filled in, and `rigframe` throws a
 `DesignError` naming the first one out of range: the checks are listed in
@@ -24,7 +25,7 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `levels` | 1 | Stacked bays: N+1 plates and N tiers of posts, dividing `boxHeight` into N equal bays, tied by one rod per column. More than one needs `postFastening: 'through'`. |
+| `levels` | 1 | Stacked bays: N+1 plates and N tiers of posts, dividing `boxHeight` into N equal bays, tied by one rod per column. More than one needs `postFastening: 'through'` or `'chicago'`. |
 | `bayHeights` | `[]` | Unequal bays: each bay's clear height between its plates, bottom up. Sets `levels` and `boxHeight` to match; given as well, they must agree. Empty: `levels` equal bays. |
 
 ## Plates
@@ -80,30 +81,40 @@ for `boltDiameter`. A clearance marked *base* takes `baseTolerance` when unset.
 | `boltDiameter` | 5 | Bolt nominal diameter (5 = M5). |
 | `boltClearance` | 0.3 | Clearance added to the plate holes, across the diameter. |
 | `postHoleDiameter` | *ISO* | Pilot hole in blind post ends: the tapping drill, nominal less the coarse pitch. |
-| `boltEngagement` | 16 | How deep a blind bolt engages each post end. |
-| `boltCounterbore` | `true` | Counterbore the plate outer face for the bolt head. |
+| `boltEngagement` | 16 | How deep each post end is bored: for a blind bolt, or for an insert and the bolt's end past it. |
+| `boltCounterbore` | `true` | Counterbore the plate outer face for the bolt head, or a Chicago bolt's. |
 | `counterboreDiameter` | *ISO* | The ISO 4762 socket cap head, or the washer under it, plus `counterboreClearance`. |
-| `counterboreClearance` | 1 | Clearance round the head or its washer, across the diameter, when the counterbore is looked up. |
+| `counterboreClearance` | 1 | Clearance round the head or its washer, across the diameter, when the counterbore is looked up; and round a barrel's head. |
 | `counterboreDepth` | *ISO* | Depth to the roof: the ISO 4762 head height, plus the washer and the bridging steps where it has them, so the head seats flush. |
 | `boltWasher` | `false` | Seat a plain washer under each bolt head, to spread its clamp over more of the plate. |
 | `washerDiameter` | *ISO* | The ISO 7089 washer's outside diameter. |
 | `washerThickness` | *ISO* | The ISO 7089 washer's thickness. |
 
-## Pass-through and joiner fasteners
+## Post fastening
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `postFastening` | `'blind'` | `'blind'`: a bolt through each plate into a blind hole in each post end. `'through'`: one rod per column, head in one plate, nut in the other. `'joiner'`: two cap bolts per column meeting a hex joiner captured in a hex cut through the post. |
+| `postFastening` | `'blind'` | `'blind'`: a bolt through each plate into a blind hole in each post end. `'insert'`: the same, into a threaded insert heat-set in each post end. `'through'`: one rod per column, head in one plate, nut in the other. `'chicago'`: one Chicago bolt per column, its barrel in one plate and its bolt in the other. `'joiner'`: two cap bolts per column meeting a hex joiner captured in a hex cut through the post. See [Fasteners](features.md#fasteners). |
+| `insertHoleDiameter` | *common* | Insert mode: the hole in each post end that the insert is pressed into. |
+| `insertLength` | *common* | Insert mode: the insert's length. `boltEngagement` must be at least 1 mm more, for the plastic it displaces. |
 | `tieRodClearance` | *base* | Through mode: clearance on the post through hole, per side. |
 | `nutPocket` | `true` | Through mode: recess a hex nut pocket in the captured-nut plate. |
 | `nutAcrossFlats` | *ISO* | Through mode: the ISO 4032 nut across the flats. The pocket is this plus `boltClearance`. |
 | `nutPocketDepth` | *ISO* | Through mode: depth to the roof: the ISO 4032 nut thickness, plus the bridging steps where it has them, so the nut seats flush. |
-| `throughBoltInverted` | `false` | Through mode: the bolt drops in from above — head in the top plate, nut in the bottom. |
+| `throughBoltInverted` | `false` | Through and Chicago modes: the bolt drops in from above — head in the top plate, nut or barrel in the bottom. No effect with `barrelExtension`. |
+| `barrelExtension` | `false` | Chicago mode: a barrel in both plates, joined by a length of threaded rod, for a column no bolt is the length for. Off: one barrel, and a bolt that reaches it. |
+| `barrelDiameter` | *common* | Chicago mode: the barrel's outside diameter. The plate's hole is this plus `boltClearance`. |
+| `barrelLength` | 20 | Chicago mode: the barrel's length under its head. |
+| `barrelHeadDiameter` | *common* | Chicago mode: the barrel's head, flat underneath. Its counterbore is this plus `counterboreClearance`. |
+| `barrelHeadHeight` | *common* | Chicago mode: the head's height. Its counterbore is this deep, plus the bridging steps where it has them, so the head seats flush. |
+| `barrelClearance` | *base* | Chicago mode: clearance between the barrel and the post's bore, per side. |
 | `joinerAcrossFlats` | *ISO* | Joiner mode: the joiner across the flats; a coupling nut matches the plain nut. |
 | `joinerClearance` | *base* | Joiner mode: clearance on the hex cut, per side. |
 
 The ISO tables cover M1.6 to M24 ([`src/iso.ts`](../src/iso.ts)). Any other size builds when every
-*ISO* dimension is given, the washer's only with `boltWasher`.
+*ISO* dimension is given, the washer's only with `boltWasher`. The *common* ones cover M2 to M10 for
+inserts and M4 to M8 for Chicago bolts ([`src/hardware.ts`](../src/hardware.ts)), and only their own
+mode needs them.
 
 ## 3D printing
 

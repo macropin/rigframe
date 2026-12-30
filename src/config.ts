@@ -13,10 +13,11 @@
  *   - Bottom plate: z in [0, plateThickness]. Top plate:
  *     z in [boxHeight - plateThickness, boxHeight]. Posts span the gap.
  *
- * A dimension looked up from the ISO tables is optional: leave it unset to take
- * the figure for `boltDiameter`. A clearance that derives from `baseTolerance` is
- * optional the same way.
+ * A dimension looked up from the ISO tables, or from the tables of inserts and Chicago
+ * bolts, is optional: leave it unset to take the figure for `boltDiameter`. A clearance
+ * that derives from `baseTolerance` is optional the same way.
  */
+import { barrelSizes, chicagoBarrel, heatSetInsert, insertSizes } from './hardware.js';
 import { isoNut, isoScrew, isoSizes, isoWasher } from './iso.js';
 import { snapHeight, widestPinOffset, type DovetailSpec } from './dovetail.js';
 import type { LayoutSpec, PanelSpec } from './layout.js';
@@ -24,7 +25,7 @@ import { check, DesignError } from './params.js';
 import type { RidgeSpec } from './ridges.js';
 
 /** How each post column is fastened to the plates. */
-export type PostFastening = 'blind' | 'through' | 'joiner';
+export type PostFastening = 'blind' | 'insert' | 'through' | 'chicago' | 'joiner';
 /** The intermediate posts' style. */
 export type IntermediatePostStyle = 'block' | 'thin';
 /** Which post ends are rebated: held by the plate they meet. */
@@ -49,7 +50,7 @@ export interface RigframeParams {
   /**
    * Stacked bays. N gives N+1 plates and N tiers of posts, dividing `boxHeight`
    * into N equal bays, tied by one rod per column; more than one needs
-   * `postFastening: 'through'`.
+   * `postFastening: 'through'` or `'chicago'`.
    */
   readonly levels: number;
   /**
@@ -139,7 +140,7 @@ export interface RigframeParams {
   readonly boltClearance: number;
   /** Pilot hole bored into blind post ends. Default: the tapping drill for the size. */
   readonly postHoleDiameter?: number | undefined;
-  /** How deep a blind bolt engages each post end. */
+  /** How deep each post end is bored for a blind bolt, or for an insert and the bolt's end past it. */
   readonly boltEngagement: number;
   /** Counterbore the plate outer face for the bolt head. */
   readonly boltCounterbore: boolean;
@@ -162,14 +163,21 @@ export interface RigframeParams {
   /** Washer thickness. Default: the ISO 7089 washer's. */
   readonly washerThickness?: number | undefined;
 
-  // --- Pass-through and joiner fasteners -----------------------------------
+  // --- Post fastening ------------------------------------------------------
   /**
    * `blind`: a short bolt through each plate into a blind hole in each post end.
+   * `insert`: the same, into a threaded insert heat-set in each post end.
    * `through`: one rod per column, head in one plate and nut in the other.
+   * `chicago`: one Chicago bolt per column, its barrel in one plate and its bolt in the
+   * other, or with `barrelExtension` a barrel in each and a threaded rod between them.
    * `joiner`: two cap bolts per column meeting a hex joiner (coupling nut) captured
    * in a hex cut through the post.
    */
   readonly postFastening: PostFastening;
+  /** Insert mode: the hole in each post end. Default: a common heat-set insert's. */
+  readonly insertHoleDiameter?: number | undefined;
+  /** Insert mode: the insert's length. Default: a common heat-set insert's. */
+  readonly insertLength?: number | undefined;
   /** Through mode: clearance on the post through hole, per side. Default `baseTolerance`. */
   readonly tieRodClearance?: number | undefined;
   /** Through mode: recess a hex nut pocket in the captured-nut plate. */
@@ -181,8 +189,23 @@ export interface RigframeParams {
    * the bridging steps where it has them, so the nut seats flush.
    */
   readonly nutPocketDepth?: number | undefined;
-  /** Through mode: the bolt drops in from above — head in the top plate, nut in the bottom. */
+  /** Through and Chicago modes: the bolt drops in from above — head in the top plate, nut or barrel in the bottom. */
   readonly throughBoltInverted: boolean;
+  /**
+   * Chicago mode: a barrel in both plates, joined by a length of threaded rod, for a column
+   * no bolt is the length for. Off: one barrel, and a bolt that reaches it.
+   */
+  readonly barrelExtension: boolean;
+  /** Chicago mode: the barrel's outside diameter. Default: a common barrel's. */
+  readonly barrelDiameter?: number | undefined;
+  /** Chicago mode: the barrel's length under its head. */
+  readonly barrelLength: number;
+  /** Chicago mode: the barrel's head, flat underneath. `counterboreClearance` is added round it. Default: a common barrel's. */
+  readonly barrelHeadDiameter?: number | undefined;
+  /** Chicago mode: the head's height, which its counterbore takes. Default: a common barrel's. */
+  readonly barrelHeadHeight?: number | undefined;
+  /** Chicago mode: clearance between the barrel and the post's bore, per side. Default `baseTolerance`. */
+  readonly barrelClearance?: number | undefined;
   /** Joiner mode: joiner across the flats. Default: the ISO 4032 nut for the size. */
   readonly joinerAcrossFlats?: number | undefined;
   /** Joiner mode: clearance on the hex cut, per side. Default `baseTolerance`. */
@@ -331,6 +354,8 @@ export const defaults: RigframeParams = {
   postFastening: 'blind',
   nutPocket: true,
   throughBoltInverted: false,
+  barrelExtension: false,
+  barrelLength: 20,
   bridgeLayers: 2,
   bridgeLayerHeight: 0.3,
   minWeb: 0,
@@ -383,9 +408,18 @@ export interface Dims {
   readonly nutSeatDepth: number;
   /** Joiner hex cut across the flats: the joiner plus its clearance each side. */
   readonly joinerHexAf: number;
+  /** The hole in a plate that a Chicago bolt's barrel passes: the barrel plus `boltClearance`. */
+  readonly barrelHoleD: number;
+  /** The counterbore a barrel's head sinks in, and its depth to the roof, past any bridging steps. */
+  readonly barrelRecessD: number;
+  readonly barrelRecessDepth: number;
+  /** The barrel head's seat, in from the plate's outer face; 0 without a counterbore. */
+  readonly barrelSeatDepth: number;
+  /** The widest counterbore for a head, the bolt's or a barrel's; 0 without. */
+  readonly headRecessD: number;
   /**
-   * What each post is bored with: the blind pilot hole, the through hole, or the
-   * joiner hex cut's across-flats.
+   * What each post is bored with: the blind pilot hole, the insert's hole, the through
+   * hole, the barrel's bore, or the joiner hex cut's across-flats.
    */
   readonly postBoreD: number;
   /** Outer round of a rounded corner post: the plate corner radius (posts sit flush). */
@@ -394,7 +428,7 @@ export interface Dims {
   readonly flushInset: number;
   /** A corner column, in from each outer edge. */
   readonly cornerColumnInset: number;
-  /** The widest cut a column makes in a plate: the bolt hole, its counterbore, or the nut pocket across its corners. */
+  /** The widest cut a column makes in a plate: the bolt's or barrel's hole, a counterbore, or the nut pocket across its corners. */
   readonly columnPlateHoleD: number;
   /** How far a dovetail tab's snap ridge stands off its end, and the groove goes into its socket; 0 without. */
   readonly snapHeight: number;
@@ -402,10 +436,18 @@ export interface Dims {
 
 /** Feature switches derived from the parameters. */
 export interface Flags {
+  readonly insertMode: boolean;
   readonly throughMode: boolean;
+  readonly chicagoMode: boolean;
   readonly joinerMode: boolean;
-  /** The post is cut end to end: a through hole or the joiner hex cut. */
+  /** The post is cut end to end: a through hole, the barrel's bore or the joiner hex cut. */
   readonly boredThrough: boolean;
+  /** One fastening per column ties the whole stack, plate to plate: the through and Chicago modes. */
+  readonly tied: boolean;
+  /** A Chicago column has a barrel at both ends, and no bolt head. */
+  readonly barrelAtBothEnds: boolean;
+  /** Counterbores are cut for bolt heads. */
+  readonly counterbored: boolean;
   /** Thin intermediate posts actually exist. */
   readonly thinIntermediates: boolean;
   /** Post bases sink into the plate below them. */
@@ -423,6 +465,8 @@ export interface Flags {
   readonly headBridged: boolean;
   /** The nut pockets print facing the bed, so they are bridged. */
   readonly nutBridged: boolean;
+  /** The barrel heads' counterbores print facing the bed, so they are bridged. */
+  readonly barrelBridged: boolean;
   /** Split pairs are actually joined: there is a split to join. */
   readonly joinedSplitPosts: boolean;
   /** Any edge carries a wall panel. */
@@ -448,9 +492,15 @@ const optionalParams: Record<OptionalParam, 'number'> = {
   counterboreDepth: 'number',
   washerDiameter: 'number',
   washerThickness: 'number',
+  insertHoleDiameter: 'number',
+  insertLength: 'number',
   tieRodClearance: 'number',
   nutAcrossFlats: 'number',
   nutPocketDepth: 'number',
+  barrelDiameter: 'number',
+  barrelHeadDiameter: 'number',
+  barrelHeadHeight: 'number',
+  barrelClearance: 'number',
   joinerAcrossFlats: 'number',
   joinerClearance: 'number',
   panelGrooveClearance: 'number',
@@ -553,25 +603,33 @@ export function printsTurned(p: Pick<RigframeParams, 'postRebate'>, role: 'botto
   return tip && (role === 'top' || (role === 'middle' && !base));
 }
 
+/** One fastening per column, from the bottom plate to the top. */
+const isTied = (p: Pick<RigframeParams, 'postFastening'>) => p.postFastening === 'through' || p.postFastening === 'chicago';
+
+/** A Chicago column with its thread extension: a barrel in both plates, a bolt head in neither. */
+const isExtended = (p: Pick<RigframeParams, 'postFastening' | 'barrelExtension'>) => p.postFastening === 'chicago' && p.barrelExtension;
+
 /**
  * Which recesses print facing the bed, their roofs over air. A plate prints as modelled
  * unless `printsTurned`, so its underside's do: the head counterbore, or an inverted
- * pass-through column's nut pocket; and turned over, a pass-through top plate's own. A
- * blind or joiner frame's top plate is its bottom plate turned over, usually one part
- * printed one way, so its counterbores do too.
+ * column's nut pocket or barrel counterbore; and turned over, a tied column's top plate's own.
+ * Where a column is the same at both ends, the top plate is the bottom plate turned over,
+ * usually one part printed one way, so its counterbores do too.
  */
-export function recessesOnBed(p: RigframeParams): { readonly head: boolean; readonly nut: boolean } {
-  const through = p.postFastening === 'through';
+export function recessesOnBed(p: RigframeParams): { readonly head: boolean; readonly nut: boolean; readonly barrel: boolean } {
   const turned = printsTurned(p, 'top');
+  const extended = isExtended(p);
+  const inverted = p.throughBoltInverted;
   return {
-    head: p.boltCounterbore && (!(through && p.throughBoltInverted) || turned),
-    nut: through && p.nutPocket && (p.throughBoltInverted || turned),
+    head: p.boltCounterbore && !extended && (!(isTied(p) && inverted) || turned),
+    nut: p.postFastening === 'through' && p.nutPocket && (inverted || turned),
+    barrel: p.postFastening === 'chicago' && p.boltCounterbore && (extended || inverted || turned),
   };
 }
 
 /**
  * Fills in every optional parameter: clearances from `baseTolerance`, fastener sizes
- * from the ISO tables, a thin post's depth from the corner post.
+ * from the tables, a thin post's depth from the corner post.
  */
 export function settle(params: RigframeParams): SettledParams {
   const p = params;
@@ -591,6 +649,17 @@ export function settle(params: RigframeParams): SettledParams {
     (p.boltWasher || isoSizes.includes(p.boltDiameter))
       ? isoWasher(p.boltDiameter)
       : undefined;
+  // Nor does a frame without inserts, or without Chicago bolts, need theirs.
+  const insert =
+    (p.insertHoleDiameter === undefined || p.insertLength === undefined) &&
+    (p.postFastening === 'insert' || insertSizes.includes(p.boltDiameter))
+      ? heatSetInsert(p.boltDiameter)
+      : undefined;
+  const barrel =
+    (p.barrelDiameter === undefined || p.barrelHeadDiameter === undefined || p.barrelHeadHeight === undefined) &&
+    (p.postFastening === 'chicago' || barrelSizes.includes(p.boltDiameter))
+      ? chicagoBarrel(p.boltDiameter)
+      : undefined;
   const washerDiameter = p.washerDiameter ?? washer?.diameter ?? 0;
   const washerThickness = p.washerThickness ?? washer?.thickness ?? 0;
   // A looked-up recess is deepened by what its bridging steps take, so what it holds seats flush.
@@ -607,9 +676,15 @@ export function settle(params: RigframeParams): SettledParams {
       p.counterboreDepth ?? screw!.headHeight + (p.boltWasher ? washerThickness : 0) + (onBed.head ? steps : 0),
     washerDiameter,
     washerThickness,
+    insertHoleDiameter: p.insertHoleDiameter ?? insert?.holeDiameter ?? 0,
+    insertLength: p.insertLength ?? insert?.length ?? 0,
     tieRodClearance: p.tieRodClearance ?? p.baseTolerance,
     nutAcrossFlats: p.nutAcrossFlats ?? nut!.acrossFlats,
     nutPocketDepth: p.nutPocketDepth ?? nut!.thickness + (onBed.nut ? steps : 0),
+    barrelDiameter: p.barrelDiameter ?? barrel?.diameter ?? 0,
+    barrelHeadDiameter: p.barrelHeadDiameter ?? barrel?.headDiameter ?? 0,
+    barrelHeadHeight: p.barrelHeadHeight ?? barrel?.headHeight ?? 0,
+    barrelClearance: p.barrelClearance ?? p.baseTolerance,
     // A coupling nut matches the plain nut for its thread across the flats.
     joinerAcrossFlats: p.joinerAcrossFlats ?? nut!.acrossFlats,
     joinerClearance: p.joinerClearance ?? p.baseTolerance,
@@ -623,11 +698,20 @@ export function settle(params: RigframeParams): SettledParams {
   return { ...settled, dovetailPinOffset: widestPinOffset(dovetailSpecOf(settled), p.postSize / 2, columnPlateHoleD(settled)) };
 }
 
-/** The widest cut a column makes in a plate: the bolt hole, its counterbore, or the nut pocket across its corners. */
+/** The counterbore a barrel's head sinks in. */
+const barrelRecessD = (p: SettledParams) => p.barrelHeadDiameter + p.counterboreClearance;
+
+/** The widest counterbore for a head: the bolt's, unless a barrel at both ends leaves it none, or a barrel's. */
+function headRecessD(p: SettledParams): number {
+  if (!p.boltCounterbore) return 0;
+  return Math.max(isExtended(p) ? 0 : p.counterboreDiameter, p.postFastening === 'chicago' ? barrelRecessD(p) : 0);
+}
+
+/** The widest cut a column makes in a plate: the bolt's or barrel's hole, a counterbore, or the nut pocket across its corners. */
 function columnPlateHoleD(p: SettledParams): number {
   return Math.max(
-    p.boltDiameter + p.boltClearance,
-    p.boltCounterbore ? p.counterboreDiameter : 0,
+    (p.postFastening === 'chicago' ? Math.max(p.boltDiameter, p.barrelDiameter) : p.boltDiameter) + p.boltClearance,
+    headRecessD(p),
     p.postFastening === 'through' && p.nutPocket ? (p.nutAcrossFlats + p.boltClearance) / Math.cos(Math.PI / 6) : 0,
   );
 }
@@ -635,6 +719,7 @@ function columnPlateHoleD(p: SettledParams): number {
 /** The switches the geometry reads, from settled parameters. */
 export function flagsOf(p: SettledParams): Flags {
   const throughMode = p.postFastening === 'through';
+  const chicagoMode = p.postFastening === 'chicago';
   const joinerMode = p.postFastening === 'joiner';
   const thinIntermediates =
     p.intermediatePostStyle === 'thin' && (p.postsAlongWidth > 0 || p.postsAlongDepth > 0);
@@ -645,9 +730,14 @@ export function flagsOf(p: SettledParams): Flags {
   const hasSplits = p.splitWidths.length > 0 || p.splitDepths.length > 0;
   const onBed = recessesOnBed(p);
   return {
+    insertMode: p.postFastening === 'insert',
     throughMode,
+    chicagoMode,
     joinerMode,
-    boredThrough: throughMode || joinerMode,
+    boredThrough: throughMode || chicagoMode || joinerMode,
+    tied: isTied(p),
+    barrelAtBothEnds: isExtended(p),
+    counterbored: p.boltCounterbore && !isExtended(p),
     thinIntermediates,
     rebateBase,
     rebateTip,
@@ -657,6 +747,7 @@ export function flagsOf(p: SettledParams): Flags {
     hasRidge: (base || tip) && ridged,
     headBridged: onBed.head && p.bridgeLayers > 0,
     nutBridged: onBed.nut && p.bridgeLayers > 0,
+    barrelBridged: onBed.barrel && p.bridgeLayers > 0,
     joinedSplitPosts: p.splitPostsJoined && hasSplits,
     hasGroove: p.grooveFront || p.grooveBack || p.grooveLeft || p.grooveRight,
     hasSplits,
@@ -671,6 +762,7 @@ export function dimsOf(p: SettledParams, f: Flags): Dims {
   // Added once, across the flats, as the plate hole takes it across its bore.
   const nutPocketAf = p.nutAcrossFlats + p.boltClearance;
   const joinerHexAf = p.joinerAcrossFlats + 2 * p.joinerClearance;
+  const barrelBoreD = p.barrelDiameter + 2 * p.barrelClearance;
   const steps = p.bridgeLayers * p.bridgeLayerHeight;
   const equal = (p.boxHeight - (p.levels + 1) * p.plateThickness) / p.levels;
   const bayHeights =
@@ -684,7 +776,20 @@ export function dimsOf(p: SettledParams, f: Flags): Dims {
     headSeatDepth: p.counterboreDepth - (f.headBridged ? steps : 0),
     nutSeatDepth: p.nutPocketDepth - (f.nutBridged ? steps : 0),
     joinerHexAf,
-    postBoreD: f.joinerMode ? joinerHexAf : f.throughMode ? tieRodHoleD : p.postHoleDiameter,
+    barrelHoleD: p.barrelDiameter + p.boltClearance,
+    barrelRecessD: barrelRecessD(p),
+    barrelRecessDepth: p.barrelHeadHeight + (f.barrelBridged ? steps : 0),
+    barrelSeatDepth: p.boltCounterbore ? p.barrelHeadHeight : 0,
+    headRecessD: headRecessD(p),
+    postBoreD: f.joinerMode
+      ? joinerHexAf
+      : f.throughMode
+        ? tieRodHoleD
+        : f.chicagoMode
+          ? barrelBoreD
+          : f.insertMode
+            ? p.insertHoleDiameter
+            : p.postHoleDiameter,
     cornerRound: p.plateCornerRadius,
     flushInset: p.postThin / 2,
     cornerColumnInset: p.postSize / 2 - p.cornerPostOutset,

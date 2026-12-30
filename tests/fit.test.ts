@@ -7,18 +7,23 @@
 import './kernel.js';
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 import { cut, cylinder, drawCircle, drawRectangle, getBounds, isValid, mirror, translate, unwrap, type Shape3D } from 'brepjs';
 
 import {
+  barrelSizes,
   boxBetween,
   chamferedSlab,
   chamferedSlabVolume,
+  chicagoBarrel,
   cornerPostProfile,
   defaults,
   fuseSolids,
+  heatSetInsert,
   hexagonOutline,
+  insertSizes,
   isoNut,
   isoScrew,
   Outline,
@@ -28,10 +33,12 @@ import {
   prism,
   rigframe,
   roundHole,
+  settle,
   supportStep,
   type BoreSpec,
   type Rigframe,
   type RigframeParams,
+  type SettledParams,
 } from '../src/index.js';
 import { circle, EMPTY, empty, near, nearAll, outside, rod, shared, size, vol } from './metrics.js';
 
@@ -306,8 +313,10 @@ describe('thin posts', () => {
   });
 
   test("a thin column's widest plate cut stays inside the plate edge and clear of its chamfer", () => {
-    for (const postFastening of ['blind', 'through', 'joiner'] as const) {
-      const frame = rigframe({ postsAlongWidth: 1, intermediatePostStyle: 'thin', postFastening });
+    for (const postFastening of ['blind', 'insert', 'through', 'chicago', 'joiner'] as const) {
+      // A barrel's head is the widest, and takes a deeper post.
+      const postThin = postFastening === 'chicago' ? 16.1 : undefined;
+      const frame = rigframe({ postsAlongWidth: 1, intermediatePostStyle: 'thin', postFastening, postThin });
       const pl = frame.placements.find((p) => p.kind === 'edge' && p.y < 82.5)!;
       const cut = translate(roundHole(frame.dims.columnPlateHoleD, 0, 8), [pl.x, pl.y, 0]);
       empty(outside(cut, prism(plateOutline(), 0, 8)), `${postFastening}: cut outside the plate`);
@@ -394,6 +403,36 @@ describe('pass-through and joiner fasteners', () => {
         [pilot, cboreD, cboreDepth, washerD, washerT, nutAf, nutDepth, nutAf],
       );
     }
+  });
+
+  test("the insert and barrel lookups give docs/features.md's tables", () => {
+    const rows = (from: string) => {
+      const [, table] = readFileSync(new URL('../docs/features.md', import.meta.url), 'utf8').split(from);
+      const lines = table!.split('\n\n').find((block) => block.startsWith('| '))!.split('\n').slice(2);
+      return lines.map((line) => line.split('|').slice(1, -1).map((cell) => Number(cell.replace('M', ''))));
+    };
+    const inserts = insertSizes.map((d) => {
+      const { holeDiameter, length, diameter, wall } = heatSetInsert(d);
+      return [d, holeDiameter, length, diameter, wall];
+    });
+    assert.deepEqual(rows('\n## Threaded inserts\n'), inserts);
+    const barrels = barrelSizes.map((d) => {
+      const { diameter, headDiameter, headHeight } = chicagoBarrel(d);
+      return [d, diameter, headDiameter, headHeight];
+    });
+    assert.deepEqual(rows('\n## Chicago bolts\n'), barrels);
+  });
+
+  test('an insert, its hole and a barrel are looked up for the bolt, or as given', () => {
+    const p = (params: Partial<RigframeParams>) => settle({ ...defaults, ...params });
+    const own = (q: SettledParams) => [q.insertHoleDiameter, q.insertLength, q.barrelDiameter, q.barrelHeadDiameter, q.barrelHeadHeight];
+    assert.deepEqual(own(p({})), [6.5, 9.5, 6.5, 12, 4]);
+    assert.deepEqual(own(p({ boltDiameter: 4 })), [5.7, 8.1, 5, 10, 3]);
+    assert.deepEqual(own(p({ insertHoleDiameter: 7, barrelHeadHeight: 2 })), [7, 9.5, 6.5, 12, 2]);
+    // A size in neither table builds in the other modes, and is asked for in its own.
+    assert.deepEqual(own(p({ boltDiameter: 12 })), [0, 0, 0, 0, 0]);
+    assert.throws(() => p({ boltDiameter: 12, postFastening: 'insert' }), /set insertHoleDiameter and insertLength/);
+    assert.throws(() => p({ boltDiameter: 12, postFastening: 'chicago' }), /set barrelDiameter, barrelHeadDiameter and barrelHeadHeight/);
   });
 
   test('a looked-up recess is deepened by its washer and its bridging steps; a given one is as given', () => {
@@ -483,13 +522,13 @@ describe('bridging', () => {
 
   // The first step's slot, just past the seat: open along X out to the recess's wall, and
   // closed along Y but for the hole.
-  const isBridged = (frame: Rigframe, role: 'bottom' | 'top', seat: number) => {
+  const isBridged = (frame: Rigframe, role: 'bottom' | 'top', seat: number, off = 3.5) => {
     const [x, y] = frame.fastenerCenters[0]!;
     const z = role === 'bottom' ? seat + 0.1 : t - seat - 0.2;
     const at = (dx: number, dy: number) =>
       shared(frame.plate(role), boxBetween(x + dx - 0.1, y + dy - 0.1, z, x + dx + 0.1, y + dy + 0.1, z + 0.1)) < EMPTY;
-    assert.ok(!at(0, 3.5), `the ${role} plate is solid past the seat`);
-    return at(3.5, 0);
+    assert.ok(!at(0, off), `the ${role} plate is solid past the seat`);
+    return at(off, 0);
   };
 
   test('a pass-through frame bridges only the plate whose recess faces the bed', () => {
@@ -512,10 +551,30 @@ describe('bridging', () => {
     });
   }
 
-  for (const postFastening of ['blind', 'joiner'] as const) {
+  test('a barrel head facing the bed is bridged, on the barrel\'s own hole', () => {
+    const seat = chicagoBarrel(defaults.boltDiameter).headHeight;
+    for (const [params, bottom, top] of [
+      [{ postRebate: 'none' }, true, false],
+      [{ postRebate: 'none', throughBoltInverted: true }, true, false],
+      [{}, true, true],
+      [{ barrelExtension: true }, true, true],
+      [{ barrelExtension: true, postRebate: 'none' }, true, true],
+      [{ bridgeLayers: 0 }, false, false],
+    ] as const) {
+      const frame = rigframe({ postFastening: 'chicago', ...params });
+      const at = (role: 'bottom' | 'top') => {
+        const barrel = frame.flags.barrelAtBothEnds || (role === 'top') !== frame.params.throughBoltInverted;
+        return isBridged(frame, role, barrel ? seat : frame.dims.headSeatDepth, barrel ? 4.5 : 3.5);
+      };
+      assert.deepEqual([at('bottom'), at('top')], [bottom, top], JSON.stringify(params));
+    }
+  });
+
+  for (const [postFastening, params] of [['blind', {}], ['insert', {}], ['chicago', { barrelExtension: true }], ['joiner', {}]] as const) {
     test(`a ${postFastening} frame bridges both plates: the top one is the bottom one turned over`, () => {
-      const frame = rigframe({ postFastening });
-      assert.ok(isBridged(frame, 'bottom', frame.dims.headSeatDepth));
+      const frame = rigframe({ postFastening, ...params });
+      const barrel = frame.flags.barrelAtBothEnds;
+      assert.ok(isBridged(frame, 'bottom', barrel ? frame.dims.barrelSeatDepth : frame.dims.headSeatDepth, barrel ? 4.5 : 3.5));
       const turned = translate(mirrorZ(frame.plate('bottom')), [0, 0, t]);
       empty(outside(frame.plate('top'), turned), 'the top plate beyond the bottom one turned over');
       empty(outside(turned, frame.plate('top')), 'the bottom plate turned over beyond the top one');

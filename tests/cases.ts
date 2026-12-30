@@ -96,6 +96,19 @@ export const renderCases: readonly RenderCase[] = [
   c('joiner_post', 'post', { postFastening: 'joiner' }),
   c('joiner_plate', 'plate', { postFastening: 'joiner' }),
   c('joiner_assembled', 'assembled', { postFastening: 'joiner' }),
+  // Inserts: the blind mode's plates, a wider hole in each post end.
+  c('insert_post', 'post', { postFastening: 'insert' }),
+  c('insert_assembled', 'assembled', { postFastening: 'insert' }),
+  // Chicago: the bolt's plate is the blind mode's; the barrel's takes a wider hole and head.
+  c('chicago_post', 'post', { postFastening: 'chicago' }),
+  c('chicago_plate', 'plate', { postFastening: 'chicago' }),
+  c('chicago_barrel_plate', 'nut_plate', { postFastening: 'chicago' }),
+  c('chicago_inverted_bridged_plate', 'plate', { postFastening: 'chicago', throughBoltInverted: true, bridgeLayers: 2 }),
+  c('chicago_assembled', 'assembled', { postFastening: 'chicago' }),
+  c('chicago_no_counterbore_plate', 'nut_plate', { postFastening: 'chicago', boltCounterbore: false }),
+  // With its thread extension: a barrel in both plates.
+  c('chicago_extended_plate', 'plate', { postFastening: 'chicago', barrelExtension: true }),
+  c('chicago_extended_two_level_assembled', 'assembled', { postFastening: 'chicago', barrelExtension: true, levels: 2 }),
   // Levels.
   c('two_level_assembled', 'assembled', { levels: 2, postFastening: 'through' }),
   c('middle_plate', 'middle_plate', { levels: 2, postFastening: 'through' }),

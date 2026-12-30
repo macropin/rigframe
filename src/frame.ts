@@ -329,17 +329,20 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
     });
     const top = role === 'top';
     const bottom = role === 'bottom';
-    // Which end of a pass-through column this plate captures: the head below and the
-    // nut above, unless throughBoltInverted swaps them.
-    const headHere = f.throughMode && p.throughBoltInverted ? top : bottom;
-    const nutHere = f.throughMode && p.throughBoltInverted ? bottom : top;
-    const cbore = p.boltCounterbore && (headHere || (top && !f.throughMode));
-    const nut = f.throughMode && nutHere && p.nutPocket;
+    // Which end of a tied column this plate captures: the head below and the nut or barrel
+    // above, unless throughBoltInverted swaps them.
+    const headHere = f.tied && p.throughBoltInverted ? top : bottom;
+    const farHere = f.tied && p.throughBoltInverted ? bottom : top;
+    const barrel = f.chicagoMode && (farHere || (headHere && f.barrelAtBothEnds));
+    const nut = f.throughMode && farHere && p.nutPocket;
+    const cbore = f.counterbored && (headHere || (top && !f.tied));
     const recess: Recess | undefined = nut
       ? { kind: 'nut', acrossFlats: d.nutPocketAf, depth: p.nutPocketDepth }
-      : cbore
-        ? { kind: 'counterbore', diameter: p.counterboreDiameter, depth: p.counterboreDepth }
-        : undefined;
+      : barrel && p.boltCounterbore
+        ? { kind: 'counterbore', diameter: d.barrelRecessD, depth: d.barrelRecessDepth }
+        : cbore
+          ? { kind: 'counterbore', diameter: p.counterboreDiameter, depth: p.counterboreDepth }
+          : undefined;
     // Only the top plate's outer face is z = t; the rest face out (or have no recess) at z = 0.
     const outerFace = top ? 'top' : 'bottom';
     const centers = fastenerCenters.map(([x, y]): Vec2 => [x + ox, y + oy]);
@@ -363,10 +366,10 @@ export function rigframe(params: Partial<RigframeParams> = {}): Rigframe {
             bottom: !bottom,
           },
       centers: centersInRect(centers, region),
-      holeD: d.boltHoleD,
+      holeD: barrel ? d.barrelHoleD : d.boltHoleD,
       outerFace,
       recess,
-      bridgeLayers: (nut ? f.nutBridged : f.headBridged) ? p.bridgeLayers : 0,
+      bridgeLayers: (nut ? f.nutBridged : barrel ? f.barrelBridged : f.headBridged) ? p.bridgeLayers : 0,
       bridgeLayerHeight: p.bridgeLayerHeight,
       grooves: rectsInRect(grooves, region),
       grooveDepth: p.panelGrooveDepth,

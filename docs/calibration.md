@@ -126,12 +126,14 @@ Bolt it together and try each fit:
 | A bolt through the plate | `boltClearance` | the plate shifts before the bolts are tight | the bolt has to be screwed through |
 | A bolt's head in its counterbore | `counterboreClearance` | | the head won't sit flush |
 | A bolt in the post | `postHoleDiameter` | the thread strips | the bolt binds, or the post splits |
+| An insert in the post | `insertHoleDiameter` | the insert turns with the bolt | the plastic wells up round it, or the post bulges |
 
 The first two take `baseTolerance` unless they are set, so if both are out the same way, change that.
 `dovetailPinClearance` follows it too, unless you set it as the ladder gave it.
 
-To try a rod or a joiner in place of the blind bolts, set `postFastening`: see
-[parameters.md](parameters.md) for their clearances.
+The last is for `postFastening: 'insert'`. To try another in place of the blind bolts, set
+`postFastening`: see [parameters.md](parameters.md) for their clearances. A Chicago bolt takes a
+larger `postThin` as well.
 
 ## When no rung is right
 

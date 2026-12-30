@@ -147,6 +147,18 @@ describe('the state', () => {
       postFastening: 'through',
       nutPocket: false,
     });
+    // Insert and barrel options take their fastenings, and an extended Chicago column has no bolt head.
+    const own: Changes = { insertHoleDiameter: 6.4, barrelLength: 15, throughBoltInverted: true, boltWasher: true, counterboreDepth: 5 };
+    const built = (postFastening: RigframeParams['postFastening'], more: Changes = {}) =>
+      Object.keys(resolve({ ...own, ...more, postFastening }).applied).filter((name) => name !== 'postFastening').sort();
+    assert.deepEqual(built('insert'), ['boltWasher', 'counterboreDepth', 'insertHoleDiameter']);
+    assert.deepEqual(built('chicago'), ['barrelLength', 'boltWasher', 'counterboreDepth', 'throughBoltInverted']);
+    assert.deepEqual(built('chicago', { barrelExtension: true }), ['barrelExtension', 'barrelLength']);
+    assert.deepEqual(built('through'), ['boltWasher', 'counterboreDepth', 'throughBoltInverted']);
+    // The pilot hole is a blind bolt's; both it and an insert have an engagement.
+    assert.deepEqual(built('insert', { postHoleDiameter: 4, boltEngagement: 14 }), ['boltEngagement', 'boltWasher', 'counterboreDepth', 'insertHoleDiameter']);
+    assert.deepEqual(built('blind', { postHoleDiameter: 4, boltEngagement: 14 }), ['boltEngagement', 'boltWasher', 'counterboreDepth', 'postHoleDiameter']);
+    assert.ok(!built('chicago', { boltEngagement: 14 }).includes('boltEngagement'));
     // Panels take seating in the posts.
     assert.deepEqual(resolve({ grooveFront: true, panelFlush: true }).applied, {});
     // A split only at a post that exists.

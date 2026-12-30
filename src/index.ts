@@ -31,6 +31,15 @@ export {
   type SettledParams,
   type SplitJoint,
 } from './config.js';
+export {
+  barrelSizes,
+  chicagoBarrel,
+  heatSetInsert,
+  insertRoom,
+  insertSizes,
+  type BarrelSpec,
+  type InsertSpec,
+} from './hardware.js';
 export { isoNut, isoScrew, isoSizes, isoWasher, type NutSpec, type ScrewSpec, type WasherSpec } from './iso.js';
 export { validate } from './validate.js';
 export { Outline, type Bounds2D, type Point, type Segment } from './outline.js';
